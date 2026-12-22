@@ -80,7 +80,7 @@ def main(argv=None):
         bind(make_replay, config, 'replay'),
         bind(make_replay, config, 'eval_replay', 'eval'),
         bind(make_env, config),
-        bind(make_env, config),
+        bind(make_eval_env, config),
         bind(make_stream, config),
         bind(make_logger, config),
         args)
@@ -88,7 +88,7 @@ def main(argv=None):
   elif config.script == 'eval_only':
     embodied.run.eval_only(
         bind(make_agent, config),
-        bind(make_env, config),
+        bind(make_eval_env, config),
         bind(make_logger, config),
         args)
 
@@ -98,7 +98,7 @@ def main(argv=None):
         bind(make_replay, config, 'replay'),
         bind(make_replay, config, 'replay_eval', 'eval'),
         bind(make_env, config),
-        bind(make_env, config),
+        bind(make_eval_env, config),
         bind(make_stream, config),
         bind(make_logger, config),
         args)
@@ -106,7 +106,8 @@ def main(argv=None):
   elif config.script == 'parallel_env':
     is_eval = config.replica >= args.envs
     embodied.run.parallel.parallel_env(
-        bind(make_env, config), config.replica, args, is_eval)
+        bind(make_eval_env if is_eval else make_env, config),
+        config.replica, args, is_eval)
 
   elif config.script == 'parallel_envs':
     is_eval = config.replica >= args.envs
@@ -229,6 +230,7 @@ def make_env(config, index, **overrides):
       'langroom': 'embodied.envs.langroom:LangRoom',
       'procgen': 'embodied.envs.procgen:ProcGen',
       'bsuite': 'embodied.envs.bsuite:BSuite',
+      'boat': 'embodied.envs.boat:Boat',
       'memmaze': lambda task, **kw: from_gym.FromGym(
           f'MemoryMaze-{task}-v0', **kw),
   }[suite]
@@ -244,6 +246,13 @@ def make_env(config, index, **overrides):
     kwargs['logdir'] = elements.Path(config.logdir) / f'env{index}'
   env = ctor(task, **kwargs)
   return wrap_env(env, config)
+
+
+def make_eval_env(config, index, **overrides):
+  # Suites with held-out evaluation maps get split='eval'; others are unchanged.
+  if config.task.startswith('boat_'):
+    overrides = {'split': 'eval', **overrides}
+  return make_env(config, index, **overrides)
 
 
 def wrap_env(env, config):

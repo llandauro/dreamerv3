@@ -302,8 +302,9 @@ class Agent(embodied.jax.Agent):
       video = jnp.where(mask, video, border[None, :, None, None, :])
       video = jnp.concatenate([video, 0 * video[:, :10]], 1)
 
-      B, T, H, W, C = video.shape
-      grid = video.transpose((1, 2, 0, 3, 4)).reshape((T, H, B * W, C))
+      # Not T: that would change the sequence length for the next image key.
+      B, L, H, W, C = video.shape
+      grid = video.transpose((1, 2, 0, 3, 4)).reshape((L, H, B * W, C))
       metrics[f'openloop/{key}'] = grid
 
     carry = (*new_carry, {k: data[k][:, -1] for k in self.act_space})

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BoatSim architecture</title>
-<meta name="claude:search" content="Architecture diagram of a simulated survey-boat environment for training the DreamerV3 world-model agent on reef maps. Boxes and labelled arrows show how the agent, the gym adapter and the simulator modules (map library, survey window, dynamics, camera, sensors, coverage, reward) exchange actions, observations and rewards. A second diagram shows how each observation key is routed into the agent\'s encoders.">
+<meta name="claude:search" content="Architecture diagram of a simulated survey-boat environment for training the DreamerV3 world-model agent on reef maps. Boxes and labelled arrows show how the agent, the gym adapter and the simulator modules (map library, survey window, dynamics, camera, sensors, coverage, reward) exchange actions, observations and rewards, and how pluggable map sources (placeholder, folders or a custom dataset class) supply the seafloor maps. A second diagram shows how each observation key is routed into the agent\'s encoders.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -29,6 +29,7 @@ figcaption{color:var(--mute);font-size:14px;margin-top:10px;max-width:80ch}
 .pn{fill:var(--panel);stroke:none}
 .bx{fill:var(--card);stroke:currentColor;stroke-width:1.3}
 .env{stroke-width:2.2}
+.dsh{stroke-dasharray:5 4}
 .nt{fill:none;stroke:var(--mute);stroke-dasharray:5 4}
 .ln{fill:none;stroke:currentColor;stroke-width:1.4}
 .acc{stroke:var(--acc);stroke-width:2}
@@ -50,10 +51,10 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <body>
 <header><div class="w">
 <h1>BoatSim trains with DreamerV3 through the repo's existing gym adapter</h1>
-<p class="lede">A new <code>boatsim</code> package simulates a survey boat over real reef maps built from AMP2026 drone video (or synthetic maps for a first check). DreamerV3 needs one new suite entry, an eval-split hook and a config block. Every setting comes from <code>env.yaml</code>. The hidden value layer drives the reward, and the agent never observes it.</p>
+<p class="lede">A new <code>boatsim</code> package simulates a survey boat over seafloor maps. The maps come from a pluggable map source, so no dataset is built in: placeholder maps generated in memory for now, map folders from any pipeline, or a small class for a new dataset. DreamerV3 needs one new suite entry, an eval-split hook and a config block. Built and tested on placeholder maps, 22 Dec 2026. Every setting comes from <code>env.yaml</code>. The hidden value layer drives the reward, and the agent never observes it.</p>
 <ul class="figs">
 <li><b>40 × 40 m</b><span>survey window per episode</span></li>
-<li><b>4 m</b><span>camera footprint, 64 px</span></li>
+<li><b>4 m</b><span>simulated camera footprint, 64 px (a chosen value; the real boat's is unmeasured, roughly 2 × depth)</span></li>
 <li><b>1 s</b><span>time step, ≤ 1.5 m/s</span></li>
 <li><b>≈ 75 %</b><span>of the window seeable on one battery</span></li>
 </ul>
@@ -61,15 +62,29 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <main class="w">
 <figure>
 <div class="sc">
-<svg viewBox="0 0 1210 665" role="img" aria-label="DreamerV3's agent sends actions through wrap_env and FromGym into BoatEnv. BoatEnv drives Dynamics, which feeds pose to Camera, Coverage and Sensors. WorldMap supplies rgb to Camera and the hidden value layer to Reward. Camera, Coverage, Sensors and Reward return image, coverage, sensor vectors and reward to BoatEnv, which returns them to the agent.">
+<svg viewBox="0 0 1210 775" role="img" aria-label="A map source (procedural placeholder, folder, or a custom class for a new dataset) hands WorldMaps to the map library. DreamerV3's agent sends actions through wrap_env and FromGym into BoatEnv. BoatEnv drives Dynamics, which feeds pose to Camera, Coverage and Sensors. WorldMap supplies rgb to Camera and the hidden value layer to Reward, which pays for m² of coral seen. Camera, Coverage, Sensors and Reward return image, coverage, sensor vectors and reward to BoatEnv, which returns them to the agent.">
 <defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker>
 <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp2" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<rect class="pn" x="20" y="30" width="280" height="600" rx="10"/>
-<text class="ph" x="36" y="54" text-anchor="start">DreamerV3 (unchanged)</text>
-<rect class="pn" x="380" y="30" width="815" height="600" rx="10"/>
-<text class="ph" x="396" y="54" text-anchor="start">boatsim (new package)</text>
+<g transform="translate(0,110)">
+<rect class="pn" x="20" y="-80" width="280" height="710" rx="10"/>
+<text class="ph" x="36" y="-56" text-anchor="start">DreamerV3 (suite entry, eval hook)</text>
+<rect class="pn" x="380" y="-80" width="815" height="710" rx="10"/>
+<text class="ph" x="396" y="-56" text-anchor="start">boatsim (new package)</text>
+<rect class="bx" x="440" y="-40" width="160" height="54" rx="6"/>
+<text class="t" x="520" y="-18">procedural</text>
+<text class="s" x="520" y="1">placeholder maps (now)</text>
+<rect class="bx" x="620" y="-40" width="160" height="54" rx="6"/>
+<text class="t" x="700" y="-18">folder</text>
+<text class="s" x="700" y="1">map folders, any pipeline</text>
+<rect class="bx dsh" x="800" y="-40" width="160" height="54" rx="6"/>
+<text class="t" x="880" y="-18">module:Class</text>
+<text class="s" x="880" y="1">new dataset (template.py)</text>
+<text class="l" x="975" y="-18" text-anchor="start">one is picked by maps.source</text>
+<text class="l" x="975" y="-1" text-anchor="start">no value layer → missing_value</text>
+<path class="ln" d="M520,14 L520,36 M700,14 L700,36 M880,14 L880,36 M520,36 L880,36 M540,36 L540,68" marker-end="url(#ah)"/>
+<text class="l" x="548" y="57" text-anchor="start">WorldMap: rgb, mask, value, m/px</text>
 <rect class="bx" x="40" y="70" width="240" height="70" rx="6"/>
 <text class="t" x="160.0" y="94">Agent</text>
 <text class="s m" x="160.0" y="113">dreamerv3/agent.py</text>
@@ -93,10 +108,10 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <rect class="bx" x="440" y="70" width="200" height="70" rx="6"/>
 <text class="t" x="540.0" y="94">Map library</text>
 <text class="s m" x="540.0" y="113">maps.py</text>
-<text class="s" x="540.0" y="129">processed folders, by split</text>
+<text class="s" x="540.0" y="129">cache, random map by split</text>
 <rect class="bx" x="700" y="70" width="200" height="70" rx="6"/>
 <text class="t" x="800.0" y="94">Survey window</text>
-<text class="s m" x="800.0" y="113">world.py, 40 m, rotated</text>
+<text class="s m" x="800.0" y="113">maps.py, 40 m, rotated</text>
 <text class="s" x="800.0" y="129">rgb · value · mask</text>
 <rect class="bx" x="440" y="220" width="200" height="70" rx="6"/>
 <text class="t" x="540.0" y="244">Dynamics</text>
@@ -113,11 +128,11 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <rect class="bx" x="700" y="370" width="200" height="70" rx="6"/>
 <text class="t" x="800.0" y="394">Coverage</text>
 <text class="s m" x="800.0" y="413">coverage.py</text>
-<text class="s" x="800.0" y="429">0.5 m seen grid → 64×64</text>
+<text class="s" x="800.0" y="429">0.125 m seen grid → 64×64</text>
 <rect class="bx" x="960" y="370" width="200" height="70" rx="6"/>
 <text class="t" x="1060.0" y="394">Reward</text>
 <text class="s m" x="1060.0" y="413">reward.py</text>
-<text class="s" x="1060.0" y="429">value − energy − outside</text>
+<text class="s" x="1060.0" y="429">coral m² seen − costs</text>
 <rect class="bx env" x="400" y="540" width="760" height="70" rx="6"/>
 <text class="t" x="780" y="566">BoatEnv  (gym.Env, old API) · env.py</text>
 <text class="s" x="780" y="590">reset() → obs · step(a) → obs, r, done, info · ends on battery, boundary or step limit</text>
@@ -156,20 +171,21 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <path class="ln" d="M400,595 L282,595" marker-end="url(#ah)"/>
 <text class="l" x="340" y="612" text-anchor="middle">obs, r, done, info</text>
 <text class="l" x="340" y="650" text-anchor="middle">embodied/envs/boat.py: FromGym(BoatEnv(...)), no gym.make</text>
+</g>
 </svg>
 </div>
-<figcaption>One environment step. Only <code>env.py</code> knows about gym. Every other module is plain numpy, so Gazebo can replace a box without touching DreamerV3. Maps arrive as processed folders from the data pipeline. The red path is the value layer: it reaches the reward and nothing else.</figcaption>
+<figcaption>One environment step. Only <code>env.py</code> knows about gym. Every other module is plain numpy, so Gazebo can replace a box without touching DreamerV3. Maps arrive through a map source, so a new dataset needs only its own source (dashed box), not changes to the simulator. The red path is the value layer: it reaches the reward and nothing else.</figcaption>
 </figure>
 
 <h2>Each step, in order</h2>
-<p>At reset, the <b>map library</b> picks a map from the training split (held-out reef area for eval runs) and cuts a 40 m window at a random position and angle.</p>
+<p>At reset, the <b>map library</b> asks the configured <b>map source</b> for a map from the training split (held-out reef area for eval runs) and cuts a 40 m window at a random position and angle.</p>
 <ol>
-<li>The action in [−1, 1]² becomes a commanded speed and turn rate. <b>Dynamics</b> applies a 2 s lag, integrates the pose and adds the episode's current.</li>
+<li>The action in [−1, 1]² becomes a commanded speed (0 to 1.5 m/s, no reverse, so −1 means stop) and turn rate. <b>Dynamics</b> applies a 2 s lag, integrates the pose and adds the episode's current.</li>
 <li><b>Camera</b> crops 64 × 64 px (4 × 4 m) under the boat, rotated so image-up is boat-forward.</li>
-<li><b>Coverage</b> marks the 0.5 m cells in the footprint and reports which are new.</li>
-<li><b>Reward</b> sums the hidden value of the new cells and subtracts energy and out-of-area penalties.</li>
-<li><b>Sensors</b> add GPS noise (σ 0.3 m) and compass noise, and drain the battery faster at high speed.</li>
-<li><b>BoatEnv</b> ends the episode on an empty battery or the hard boundary (<code>is_terminal</code>), or on the step limit (time-out only).</li>
+<li><b>Coverage</b> marks the 0.125 m cells in the footprint and reports which are new.</li>
+<li><b>Reward</b> sums the hidden value of the newly seen cells (m² of coral seen) and subtracts energy and out-of-area penalties.</li>
+<li><b>Sensors</b> add GPS noise (σ 0.7 m, from the boat's GNSS log) and compass noise, and drain the battery faster at high speed.</li>
+<li><b>BoatEnv</b> ends the episode on an empty battery or at the hard boundary (<code>is_terminal</code>), or on the step limit (time-out only). With <code>boundary_mode: clamp</code> the boundary holds the boat like a wall instead of ending the episode.</li>
 </ol>
 
 <h2>Where each observation goes inside DreamerV3</h2>
