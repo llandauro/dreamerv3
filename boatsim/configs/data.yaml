@@ -1,0 +1,150 @@
+# BoatSim data processing hyperparameters.
+#
+# Every number the map-building pipeline and the boat-footage pipeline use is
+# here; the code has none of its own. To experiment: copy this file, edit the
+# copy, and run
+#   .venv/bin/python -m boatsim.data.prepare --data-config path/to/my_data.yaml
+# Environment settings live in env.yaml.
+#
+# Units: metres, seconds, radians unless the key says otherwise (_deg, _px, ...).
+
+paths:
+  processed_dir: ~/landauro/boatsim_data/processed   # finished maps and boat-footage outputs
+  raw_dir: /tmp/boatsim_raw                          # only used when access: download
+
+output:
+  preview_px: 1024            # longest side of preview.jpg
+  preview_jpeg_quality: 85
+  preview_value_opacity: 0.55 # how strongly value is drawn over the image in the preview
+  preview_unmapped_grey: 20   # grey level (0-255) for unmapped area in the preview
+
+datasets:
+
+  amp2026:
+    hf_repo: edwinmeriaux/AMP2026
+    hf_revision: main
+    video_dir: "Mapping/Single-Drone/Video Data"
+    access: stream            # stream: decode from the URL, store nothing | download: save to raw_dir first
+
+    flights:                  # grouped by reef area (GPS clusters)
+      area_1:                 # ~13.1956 N, -59.6422 E
+        - DJI_20260126161526_0184_D
+        - DJI_20260126161905_0186_D
+        - DJI_20260127162052_0199_D
+      area_2:                 # ~13.1925 N, -59.6414 E
+        - DJI_20260126102642_0130_D
+        - DJI_20260126102900_0131_D
+        - DJI_20260126134919_0133_D
+        - DJI_20260126135127_0135_D
+        - DJI_20260126135231_0136_D
+        - DJI_20260126151223_0183_D
+        - DJI_20260127161804_0197_D
+      area_3:                 # ~13.1912 N, -59.6414 E
+        - DJI_20260127151454_0191_D
+        - DJI_20260127151607_0192_D
+        - DJI_20260127151747_0194_D
+        - DJI_20260127151830_0195_D
+        - DJI_20260127161547_0196_D
+    splits:                   # by area, never by flight
+      train: [area_2, area_3]
+      eval: [area_1]
+
+    processing:
+      frame_interval_s: 0.5         # stage 1: one frame every this many seconds
+      altitude_tolerance_m: 2.0     # stage 1: drop frames this far from the flight's median altitude
+      min_altitude_m: 10.0          # stage 1: drop frames below this altitude
+      camera_hfov_deg: 73.7         # stage 2: prior ground scale from altitude (sizing + sanity check)
+      store_scale_margin: 1.25      # stage 2: keep colour frames this much sharper than the prior needs
+      register_width_px: 768        # stage 2/3: grey frames shrunk to this width for matching
+      highpass_px: 12               # stage 3: remove brightness changes broader than this
+      min_match_peak: 0.03          # stage 3: weaker matches are untrusted
+      max_step_frac: 0.35           # stage 3: larger jumps (fraction of frame width) are untrusted
+      min_gps_step_m: 0.3           # stage 4: shorter GPS steps are not used for the fit
+      heading_smoothing_sigma_s: 3.0  # stage 4: Gaussian smoothing of the heading estimate over time
+      fusion:
+        image_step_sigma_m: 0.05    # stage 5: trust in each image-measured step
+        gps_sigma_m: 2.0            # stage 5: trust in each GPS fix
+      mosaic_m_per_px: 0.0625       # stage 6: map resolution (equal to the simulator camera's)
+      frame_border_frac: 0.04       # stage 6: ignore this fraction of each frame edge
+      blend: center_weighted        # stage 6: center_weighted | last
+      max_canvas_px: 10000          # stage 6: refuse maps larger than this on either side
+
+    qc:                             # stage 8: a map is flagged when any check fails
+      min_trusted_step_frac: 0.6
+      max_scale_error_frac: 0.2     # fitted scale vs altitude prior
+      max_heading_spread_deg: 15.0
+      max_track_rms_m: 3.0          # fused track vs GPS
+      min_mapped_area_m2: 1600.0    # at least one survey window (40 m x 40 m)
+
+    value:
+      method: reef_color            # uniform | reef_color | file
+      reef_color:                   # rough proxy: reef = darker / browner than sand channels
+        blur_m: 0.5
+        min_redness: 0.30           # r / (r + g + b) at or above this counts as reef ...
+        max_brightness: 0.55        # ... or brightness (mean rgb, 0-1) at or below this
+        open_m: 0.5                 # remove specks smaller than this
+      file:
+        name: value.png             # hand-made 8-bit PNG next to rgb.png, 255 = worth 1.0
+      foam:                         # foam and sun glint get value 0 with every method
+        min_brightness: 0.80
+        max_saturation: 0.18
+
+  amp2026_boat:                     # the boat's own camera (plan section 13); not used for maps
+    hf_repo: edwinmeriaux/AMP2026
+    hf_revision: main
+    access: stream
+    videos_dir: "Mapping/Drone-Surface Vehicle/Surface Vehicle/Video Data"
+    videos: [DJI_20260127115238_0003_D, DJI_20260127150137_0004_D]
+    telemetry:
+      gnss: "Mapping/Drone-Surface Vehicle/Surface Vehicle/Telemetry Data/Boat_GNSS_Data.xlsx"
+      imu: "Mapping/Drone-Surface Vehicle/Surface Vehicle/Telemetry Data/Boat_IMU_data.xlsx"
+    frames:
+      rate_hz: 1.0                  # B2: frames sampled per second
+      width_px: 640
+      jpeg_quality: 90
+    flags:                          # B2: per-frame quality flags
+      turbid_max_contrast: 0.08     # std of grey level (0-1) below this = turbid
+      blurred_max_sharpness: 0.002  # variance of the image Laplacian below this = blurred
+      land_min_brightness: 0.65     # bright, low-saturation frames = out of water / on land
+      land_max_saturation: 0.12
+    sync:                           # B3: clock offset search
+      search_range_s: [-21600, 21600]   # +-6 h: camera clocks disagree by hours
+      coarse_step_s: 5.0
+      fine_step_s: 0.1
+      speed_smoothing_s: 2.0        # smooth both speed curves before comparing
+      min_peak_ratio: 1.5           # best match must beat the second-best by this factor
+      max_method_disagreement_s: 2.0  # motion vs shore-event offsets
+    pairs:                          # B6: paired real / simulated views
+      map: DJI_20260127151830_0195_D
+      depth_search_m: [0.5, 12.0]
+      depth_steps: 48
+      heading_search_deg: 15.0
+    qc:
+      min_frames_per_condition: 50  # B5: realism set must have this many per condition
+
+  synthetic:
+    maps: {train: 64, eval: 8}
+    seed: 0                         # train maps use seeds seed..seed+N-1
+    eval_seed_offset: 100000        # eval maps use seeds from here, never overlapping train
+    size_m: 96.0
+    m_per_px: 0.0625
+    sand_rgb: [194, 178, 140]
+    water_tint_rgb: [40, 150, 160]
+    water_tint: 0.35
+    texture_scales_m: [0.3, 1.5, 6.0]
+    texture_strength: 0.18
+    clusters_per_100m2: 0.25
+    blobs_per_cluster: [3, 9]
+    blob_radius_m: [0.6, 2.5]
+    cluster_spread_m: 5.0
+    classes:                        # name: rgb, value, share of blobs
+      live_coral: {rgb: [170, 90, 60],  value: 1.0, share: 0.5}
+      dead_coral: {rgb: [215, 210, 200], value: 0.0, share: 0.3}
+      algae:      {rgb: [95, 110, 55],  value: 0.0, share: 0.2}
+    color_jitter: 25
+
+  folder:
+    # Your own maps in <processed_dir>/folder/<map_name>/ (rgb.png + meta.yaml with m_per_px).
+    splits: {train: [], eval: []}
+    value:
+      method: uniform

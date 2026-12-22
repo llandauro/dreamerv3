@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BoatSim data pipeline</title>
+<meta name="claude:search" content="Architecture diagrams of a data pipeline that turns drone survey videos with per-frame GPS into georeferenced reef maps for a reinforcement-learning boat simulator, plus a branch that syncs a surface boat\'s downward camera to its GNSS log. Eight stages run from reading subtitle GPS files and streaming video to mosaics and value layers; the boat branch yields a realism reference and paired real-versus-simulated views.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a535b,#a9b2ba);--panel:light-dark(#d5dbe0,#22272c);--card:light-dark(#ffffff,#16191c);--acc:light-dark(#d41f14,#ff5a4a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--panel)}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+header .w{padding-top:36px;padding-bottom:28px}
+h1{font:700 clamp(30px,4.4vw,48px)/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 12px;max-width:22ch}
+h2{font:600 24px/1.2 "Inter Tight",Inter,sans-serif;margin:40px 0 8px}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:17px;color:var(--ink)}
+.figs{display:flex;flex-wrap:wrap;gap:12px 36px;margin:20px 0 0;padding:0;list-style:none}
+.figs b{display:block;font:700 28px/1.1 "Inter Tight",Inter,sans-serif}
+.figs span{color:var(--mute);font-size:14px}
+figure{margin:24px 0 0}
+.sc{overflow-x:auto}
+svg{display:block;width:100%;height:auto;min-width:760px;color:var(--ink)}
+figcaption{color:var(--mute);font-size:14px;margin-top:10px;max-width:80ch}
+.pn{fill:var(--panel);stroke:none}
+.bx{fill:var(--card);stroke:currentColor;stroke-width:1.3}
+.env{stroke-width:2.2}
+.nt{fill:none;stroke:var(--mute);stroke-dasharray:5 4}
+.ln{fill:none;stroke:currentColor;stroke-width:1.4}
+.acc{stroke:var(--acc);stroke-width:2}
+text{fill:currentColor;font-family:Inter,sans-serif}
+.t{font:600 14px Inter,sans-serif;text-anchor:middle}
+.t2{font:600 13px Inter,sans-serif}
+.s{font-size:12px;fill:var(--mute);text-anchor:middle}
+.m{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}
+text.s.m[text-anchor=end]{text-anchor:end}
+.l{font-size:12px}
+.acct{fill:var(--acc);font-weight:600}
+.ph{font:600 13px Inter,sans-serif;fill:var(--mute)}
+.ahp{fill:currentColor}.ahp2{fill:var(--acc)}
+ol{max-width:75ch;padding-left:22px}li{margin:4px 0}
+code{font:14px ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
+.d{font-size:12px;fill:var(--mute)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+</style>
+</head>
+<body>
+<header><div class="w">
+<h1>Drone videos plus per-frame GPS become reef maps in eight stages</h1>
+<p class="lede">AMP2026 has no finished map, only 4K nadir videos and GPS per frame, with no heading. The pipeline measures image motion between frames, fits it against GPS to recover scale and heading, and blends the frames into one map per flight. The simulator only reads the finished map folders.</p>
+<ul class="figs">
+<li><b>15</b><span>flights in 3 reef areas</span></li>
+<li><b>25–100 m</b><span>altitude, 1–4 cm per px</span></li>
+<li><b>0 GB</b><span>of video stored: streamed</span></li>
+<li><b>&lt; 1 GB</b><span>of finished maps</span></li>
+</ul>
+</div></header>
+<main class="w">
+<figure>
+<div class="sc">
+<svg viewBox="0 0 1210 820" role="img" aria-label="AMP2026 SRT and streamed MP4 files feed eight stages: index and select, decode, register, fit heading and scale, fuse track, mosaic, value layer, save and report. Colour frames go from decode straight to mosaic. User maps enter at the value stage and synthetic maps at the save stage. All produce processed map folders, which BoatEnv loads one per episode.">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp2" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<rect class="pn" x="20" y="20" width="250" height="780" rx="10"/>
+<text class="ph" x="36" y="44" text-anchor="start">Sources</text>
+<rect class="pn" x="300" y="20" width="400" height="780" rx="10"/>
+<text class="ph" x="316" y="44" text-anchor="start">boatsim.data.prepare</text>
+<rect class="pn" x="730" y="20" width="460" height="780" rx="10"/>
+<text class="ph" x="746" y="44" text-anchor="start">Output and checks</text>
+<rect class="bx" x="330" y="60" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="82">1  Index &amp; select</text>
+<text class="s" x="480.0" y="100">.SRT → frames every 0.5 s</text>
+<text class="s" x="480.0" y="115">drop take-off, landing, climbs</text>
+<rect class="bx" x="330" y="152" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="174">2  Decode</text>
+<text class="s" x="480.0" y="192">stream MP4 from the HF URL</text>
+<text class="s" x="480.0" y="207">grey 768 px + colour at map scale</text>
+<rect class="bx" x="330" y="244" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="266">3  Register</text>
+<text class="s" x="480.0" y="284">phase correlation, frame k → k+1</text>
+<text class="s" x="480.0" y="299">pixel step + quality score</text>
+<rect class="bx" x="330" y="336" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="358">4  Fit heading &amp; scale</text>
+<text class="s" x="480.0" y="376">GPS step ≈ a · image step</text>
+<text class="s" x="480.0" y="391">|a| = m per px, angle a = heading</text>
+<rect class="bx" x="330" y="428" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="450">5  Fuse track</text>
+<text class="s" x="480.0" y="468">least squares</text>
+<text class="s" x="480.0" y="483">image steps tight, GPS loose</text>
+<rect class="bx" x="330" y="520" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="542">6  Mosaic</text>
+<text class="s" x="480.0" y="560">paint every frame onto one canvas</text>
+<text class="s" x="480.0" y="575">centre-weighted blend</text>
+<rect class="bx" x="330" y="612" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="634">7  Value layer</text>
+<text class="s" x="480.0" y="652">uniform | reef_color | file</text>
+<text class="s" x="480.0" y="667">foam and glare → 0</text>
+<rect class="bx" x="330" y="704" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="726">8  Save &amp; report</text>
+<text class="s" x="480.0" y="744">write the map folder</text>
+<text class="s" x="480.0" y="759">flag failed checks</text>
+<path class="ln" d="M420,122 L420,150" marker-end="url(#ah)"/>
+<text class="l" x="430" y="141.0" text-anchor="start">frame ids, GPS, altitude</text>
+<path class="ln" d="M420,214 L420,242" marker-end="url(#ah)"/>
+<text class="l" x="430" y="233.0" text-anchor="start">grey frames</text>
+<path class="ln" d="M420,306 L420,334" marker-end="url(#ah)"/>
+<text class="l" x="430" y="325.0" text-anchor="start">pixel steps, quality</text>
+<path class="ln" d="M420,398 L420,426" marker-end="url(#ah)"/>
+<text class="l" x="430" y="417.0" text-anchor="start">steps in metres, heading</text>
+<path class="ln" d="M420,490 L420,518" marker-end="url(#ah)"/>
+<text class="l" x="430" y="509.0" text-anchor="start">position + heading per frame</text>
+<path class="ln" d="M420,582 L420,610" marker-end="url(#ah)"/>
+<text class="l" x="430" y="601.0" text-anchor="start">rgb, mask</text>
+<path class="ln" d="M420,674 L420,702" marker-end="url(#ah)"/>
+<text class="l" x="430" y="693.0" text-anchor="start">value</text>
+<path class="ln acc" d="M630,196 L668,196 L668,551 L632,551" marker-end="url(#ah2)"/>
+<text class="l acct" x="680" y="396.0" text-anchor="middle" transform="rotate(90 680 396.0)">colour frames</text>
+<rect class="bx" x="40" y="60" width="210" height="150" rx="6"/>
+<text class="t" x="145.0" y="82">AMP2026</text>
+<text class="s" x="145.0" y="100">Hugging Face, CC BY 4.0</text>
+<text class="s" x="145" y="140" text-anchor="middle">.SRT  GPS + altitude per frame</text>
+<text class="s" x="145" y="160" text-anchor="middle">.MP4  4K HEVC, nadir</text>
+<text class="s" x="145" y="180" text-anchor="middle">not used: .LRF, FlightRecord</text>
+<path class="ln" d="M250,91 L328,91" marker-end="url(#ah)"/>
+<text class="l" x="289" y="84" text-anchor="middle">.SRT</text>
+<path class="ln" d="M250,183 L328,183" marker-end="url(#ah)"/>
+<text class="l" x="289" y="176" text-anchor="middle">.MP4</text>
+<text class="s" x="289" y="200" text-anchor="middle">streamed</text>
+<rect class="bx" x="40" y="612" width="210" height="62" rx="6"/>
+<text class="t" x="145.0" y="634">Your own maps</text>
+<text class="s" x="145.0" y="652">rgb.png + meta.yaml</text>
+<text class="s" x="145.0" y="667">e.g. Seatizen, NOAA</text>
+<path class="ln" d="M250,643 L328,643" marker-end="url(#ah)"/>
+<text class="l" x="289" y="636" text-anchor="middle">rgb, mask</text>
+<rect class="bx" x="40" y="704" width="210" height="62" rx="6"/>
+<text class="t" x="145.0" y="726">Synthetic generator</text>
+<text class="s" x="145.0" y="744">known coral classes</text>
+<text class="s" x="145.0" y="759">no stages 1–6</text>
+<path class="ln" d="M250,735 L328,735" marker-end="url(#ah)"/>
+<text class="l" x="289" y="728" text-anchor="middle">exact value</text>
+<rect class="bx env" x="760" y="592" width="400" height="190" rx="6"/>
+<text class="t2 mono" x="776" y="618" text-anchor="start">processed/&lt;dataset&gt;/&lt;map&gt;/</text>
+<text class="l mono" x="776" y="648" text-anchor="start">rgb.png</text>
+<text class="d" x="890" y="648" text-anchor="start">top-down image, north up</text>
+<text class="l mono" x="776" y="673" text-anchor="start">mask.png</text>
+<text class="d" x="890" y="673" text-anchor="start">where seafloor was imaged</text>
+<text class="l mono" x="776" y="698" text-anchor="start">value.png</text>
+<text class="d" x="890" y="698" text-anchor="start">hidden worth, 0–1</text>
+<text class="l mono" x="776" y="723" text-anchor="start">meta.yaml</text>
+<text class="d" x="890" y="723" text-anchor="start">m per px, origin, all checks</text>
+<text class="l mono" x="776" y="748" text-anchor="start">preview.jpg</text>
+<text class="d" x="890" y="748" text-anchor="start">image + value overlay</text>
+<path class="ln" d="M630,735 L758,735" marker-end="url(#ah)"/>
+<text class="l" x="694" y="728" text-anchor="middle">write</text>
+<rect class="bx" x="760" y="482" width="400" height="62" rx="6"/>
+<text class="t" x="960.0" y="504">BoatEnv</text>
+<text class="s" x="960.0" y="522">reads only these folders, one map per episode</text>
+<path class="ln" d="M960,592 L960,546" marker-end="url(#ah)"/>
+<text class="l" x="968" y="574" text-anchor="start">load per episode</text>
+<rect class="nt" x="760" y="60" width="400" height="250" rx="6"/>
+<text class="t2" x="776" y="86" text-anchor="start">Checks written to meta.yaml</text>
+<text class="l" x="776" y="114" text-anchor="start">% steps trusted</text>
+<text class="d" x="1144" y="114" text-anchor="end">stage 3</text>
+<text class="l" x="776" y="140" text-anchor="start">scale vs altitude prior, within ~20 %</text>
+<text class="d" x="1144" y="140" text-anchor="end">stage 4</text>
+<text class="l" x="776" y="166" text-anchor="start">heading spread</text>
+<text class="d" x="1144" y="166" text-anchor="end">stage 4</text>
+<text class="l" x="776" y="192" text-anchor="start">track vs GPS RMS ≤ 3 m</text>
+<text class="d" x="1144" y="192" text-anchor="end">stage 5</text>
+<text class="l" x="776" y="218" text-anchor="start">mapped area, map size</text>
+<text class="d" x="1144" y="218" text-anchor="end">stage 6</text>
+<text class="l" x="776" y="244" text-anchor="start">mean value over mapped area</text>
+<text class="d" x="1144" y="244" text-anchor="end">stage 7</text>
+<text class="l acct" x="776" y="280" text-anchor="start">Splits by reef area: train area_2, area_3 · eval area_1</text>
+</svg>
+</div>
+<figcaption>Only stage 2 touches the network. Stages 3–5 recover what the GPS lacks: image motion gives centimetre-precise steps in pixels, and GPS converts them to metres and fixes the heading. Other datasets skip the stages they don't need and write the same folder format.</figcaption>
+</figure>
+<h2>Boat footage: realism and validation, not maps</h2>
+<p>The boat's own camera sees 1–4 m of seafloor, has no GPS in the video, and its GNSS log runs on another clock. So it is not stitched into maps. It is synced to its GNSS by matching motion, then used as the reference for how the simulated camera should look and to compare real and simulated views at the same spot.</p>
+<figure>
+<div class="sc">
+<svg viewBox="0 0 1210 585" role="img" aria-label="Boat camera videos are sampled and flagged; boat GNSS and IMU logs are converted; the clock offset between them is measured by matching GNSS speed with image speed, checked against drone videos that show the boat. Flagged frames form a realism set for tuning the simulator camera without any sync. Positioned frames are paired with the drone map of flight 0195 to compare simulated and real views and estimate depth, and feed a world-model test on real video and value ground truth.">
+<defs>
+<marker id="bh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="bh2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp2" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<rect class="pn" x="20" y="20" width="250" height="545" rx="10"/>
+<text class="ph" x="36" y="44" text-anchor="start">Sources</text>
+<rect class="pn" x="300" y="20" width="400" height="545" rx="10"/>
+<text class="ph" x="316" y="44" text-anchor="start">boatsim/data/boat_footage.py</text>
+<rect class="pn" x="730" y="20" width="460" height="545" rx="10"/>
+<text class="ph" x="746" y="44" text-anchor="start">Products and uses</text>
+<rect class="bx" x="40" y="60" width="210" height="62" rx="6"/>
+<text class="t" x="145.0" y="82">Boat camera videos</text>
+<text class="s" x="145.0" y="100">0003 (17.5 min), 0004 (32.8 min)</text>
+<text class="s" x="145.0" y="115">4K, under the hull, pointing down</text>
+<rect class="bx" x="40" y="160" width="210" height="62" rx="6"/>
+<text class="t" x="145.0" y="182">Boat GNSS + IMU</text>
+<text class="s" x="145.0" y="200">.xlsx ROS logs, ~40 Hz</text>
+<text class="s" x="145.0" y="215">GNSS 16:40–16:58 UTC</text>
+<rect class="bx" x="40" y="260" width="210" height="62" rx="6"/>
+<text class="t" x="145.0" y="282">Drone videos 0186–0189</text>
+<text class="s" x="145.0" y="300">boat visible from above</text>
+<text class="s" x="145.0" y="315">GPS per frame</text>
+<rect class="nt" x="40" y="360" width="210" height="170" rx="6"/>
+<text class="t2 acct" x="54" y="384" text-anchor="start">Clock problem</text>
+<text class="l" x="54" y="406" text-anchor="start">Boat, camera and drone</text>
+<text class="l" x="54" y="426" text-anchor="start">clocks disagree. If the</text>
+<text class="l" x="54" y="446" text-anchor="start">camera tag is UTC:</text>
+<text class="l" x="54" y="466" text-anchor="start">0003 overlaps GNSS ≈ 6 min</text>
+<text class="l" x="54" y="486" text-anchor="start">0004 has no GNSS</text>
+<text class="l" x="54" y="506" text-anchor="start">→ offset measured in B3</text>
+<rect class="bx" x="330" y="60" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="82">B2  Sample &amp; flag frames</text>
+<text class="s" x="480.0" y="100">1 Hz, 640 px, streamed</text>
+<text class="s" x="480.0" y="115">flags: on land, turbid, blurred</text>
+<rect class="bx" x="330" y="160" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="182">B1  Load telemetry</text>
+<text class="s" x="480.0" y="200">.xlsx → gnss.csv, imu.csv</text>
+<text class="s" x="480.0" y="215">UTC, east/north metres, speed</text>
+<rect class="bx" x="330" y="260" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="282">B3  Measure clock offset</text>
+<text class="s" x="480.0" y="300">GNSS speed vs image speed</text>
+<text class="s" x="480.0" y="315">check: shore events, drone view</text>
+<rect class="bx" x="330" y="360" width="300" height="62" rx="6"/>
+<text class="t" x="480.0" y="382">B4  Attach positions</text>
+<text class="s" x="480.0" y="400">GNSS at corrected frame times</text>
+<text class="s" x="480.0" y="415">→ frames.csv, sync.yaml</text>
+<path class="ln" d="M250,91 L328,91" marker-end="url(#bh)"/>
+<text class="l" x="289" y="84" text-anchor="middle">streamed</text>
+<path class="ln" d="M250,191 L328,191" marker-end="url(#bh)"/>
+<text class="l" x="289" y="184" text-anchor="middle">.xlsx</text>
+<path class="ln" d="M250,291 L328,291" marker-end="url(#bh)"/>
+<text class="l" x="289" y="284" text-anchor="middle">boat track</text>
+<path class="ln" d="M420,222 L420,258" marker-end="url(#bh)"/>
+<text class="l" x="430" y="244" text-anchor="start">GNSS speed</text>
+<path class="ln acc" d="M630,105 L662,105 L662,291 L632,291" marker-end="url(#bh2)"/>
+<text class="l acct" x="674" y="198" text-anchor="middle" transform="rotate(90 674 198)">image speed</text>
+<path class="ln" d="M420,322 L420,358" marker-end="url(#bh)"/>
+<text class="l" x="430" y="344" text-anchor="start">offset + GNSS track</text>
+<rect class="bx env" x="760" y="60" width="420" height="80" rx="6"/>
+<text class="t" x="970" y="82">B5  Realism set  →  U1</text>
+<text class="s" x="970" y="101">frames sorted: clear / turbid, sand / reef</text>
+<text class="s" x="970" y="118">targets for the simulator camera (camera.degrade)</text>
+<path class="ln" d="M630,81 L758,81" marker-end="url(#bh)"/>
+<text class="l" x="694" y="74" text-anchor="middle">flagged frames</text>
+<text class="d" x="694" y="98" text-anchor="middle">no sync needed</text>
+<rect class="bx" x="760" y="230" width="420" height="62" rx="6"/>
+<text class="t" x="970.0" y="252">Drone map, flight 0195</text>
+<text class="s" x="970.0" y="270">from stages 1–8 above</text>
+<text class="s" x="970.0" y="285">covers the boat track (reef area_3)</text>
+<rect class="bx" x="760" y="360" width="420" height="62" rx="6"/>
+<text class="t" x="970.0" y="382">B6  Paired views  →  U2</text>
+<text class="s" x="970.0" y="400">simulated crop vs real frame at the same pose</text>
+<text class="s" x="970.0" y="415">fitted scale → water depth</text>
+<path class="ln" d="M970,292 L970,358" marker-end="url(#bh)"/>
+<text class="l" x="978" y="330" text-anchor="start">map</text>
+<path class="ln" d="M630,391 L758,391" marker-end="url(#bh)"/>
+<text class="l" x="694" y="384" text-anchor="middle">frames with pose</text>
+<rect class="bx" x="760" y="470" width="205" height="70" rx="6"/>
+<text class="t" x="862.5" y="492">U3  World-model test</text>
+<text class="s" x="862.5" y="510">real video + actions</text>
+<text class="s" x="862.5" y="525">needs trained DreamerV3</text>
+<rect class="bx" x="975" y="470" width="205" height="70" rx="6"/>
+<text class="t" x="1077.5" y="492">U4  Value ground truth</text>
+<text class="s" x="1077.5" y="510">label close-ups on the map</text>
+<text class="s" x="1077.5" y="525">checks reef_color</text>
+<path class="ln" d="M480,422 L480,446 L1077,446"/>
+<path class="ln" d="M862,446 L862,468" marker-end="url(#bh)"/>
+<path class="ln" d="M1077,446 L1077,468" marker-end="url(#bh)"/>
+<text class="l" x="490" y="440" text-anchor="start">positions, speed, turns</text>
+</svg>
+</div>
+<figcaption>The red path is the image-motion signal that fixes the clock offset. The realism set (top right) needs no sync and can start now. Paired views need both the offset and the drone map of flight 0195, which the boat's GNSS track falls inside.</figcaption>
+</figure>
+<h2>Decisions needed before building</h2>
+<ol>
+<li>One map per flight (proposed), or one merged map per reef area.</li>
+<li>Starting value layer: uniform coverage, the reef-colour proxy, or hand-painted.</li>
+<li>Flights: the 15 proposed, or also the near-straight passes and the drone-with-boat videos.</li>
+<li>Train on areas 2 and 3, evaluate on area 1?</li>
+<li>Also ask the AMP2026 authors for their own mosaics?</li>
+<li>Boat footage: start with the realism set (proposed, no sync needed) or with paired views?</li>
+</ol>
+<footer>Full plan, findings, tests and milestones (boat footage in §13): <code>dreamerv3/boatsim/docs/boat_data_pipeline_plan.md</code>.</footer>
+</main>
+</body>
+</html>
