@@ -54,9 +54,9 @@ def test_camera_outside_raster_is_outside_colour(cfg):
 def test_footprint_cell_count(cfg):
   cov = Coverage(cfg)
   cov.reset(_random_window(cfg))
-  new, _ = cov.update(20.0, 20.0, 0.0)
+  new, _ = cov.update(cfg.world.area_m / 2, cfg.world.area_m / 2, 0.0)
   assert new == cfg.derived.cells_per_footprint
-  assert cov.update(20.0, 20.0, 0.0) == (0, 0.0)
+  assert cov.update(cfg.world.area_m / 2, cfg.world.area_m / 2, 0.0) == (0, 0.0)
 
 
 def test_standing_still_sees_nothing_new(still_cfg):
@@ -101,7 +101,7 @@ def test_full_new_footprint_pays_area_weight(cfg):
   win.value[:] = 1.0
   cov = Coverage(cfg)
   cov.reset(win)
-  _, value = cov.update(20.0, 20.0, 0.0)
+  _, value = cov.update(cfg.world.area_m / 2, cfg.world.area_m / 2, 0.0)
   from boatsim.reward import Reward
   from boatsim.dynamics import State
   r, terms = Reward(cfg)(value, State(0, 0, 0, 0, 0), False, False)

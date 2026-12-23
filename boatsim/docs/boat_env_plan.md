@@ -20,7 +20,7 @@ placeholders (§1c).
 
 **Next (agreed 22 Dec 2026, not built): §12, changes for real Seatizen maps.** The camera footprint
 follows the depth under the boat, maps carry a depth layer, the reward is per m², and the
-placeholder maps get closer to the real sites. One choice is open: the survey window size (§12.2 E).
+placeholder maps get closer to the real sites. The survey window is 20 m (decided 22 Dec 2026, §12.2 E).
 
 Architecture diagram:
 - Online page: https://claude.ai/artifact/3Ax12yP6XjChkGUJxjciD9 (private to you until you share it)
@@ -62,7 +62,7 @@ The data pipeline's diagram is at https://claude.ai/artifact/Dw871mSh4Cd6iUbrFF5
 | File | Holds | Change it with |
 |---|---|---|
 | `dreamerv3/boatsim/configs/env.yaml` | Everything about the simulated survey: which dataset, survey window, camera, dynamics, sensors, coverage, reward, battery, episode length, baselines, debug render | Copy it, edit, run with `--env.boat.env_config my_env.yaml` |
-| `dreamerv3/boatsim/configs/data.yaml` | Everything about building maps: paths, flights and splits, every processing stage, quality checks, value-layer method, boat footage, synthetic map generator. **The simulator does not read it**; only the data pipeline does | Copy it, edit, run `prepare --data-config my_data.yaml` |
+| `dreamerv3/boatsim/configs/data.yaml` | Everything about building maps: paths, which flights to process (train/eval per experiment: `configs/splits.yaml`, §12.2 L), every processing stage, quality checks, value-layer method, boat footage, synthetic map generator. **The simulator does not read it**; only the data pipeline does | Copy it, edit, run `prepare --data-config my_data.yaml` |
 | `dreamerv3/dreamerv3/configs.yaml`, block `boat` | DreamerV3 training: steps, number of envs, train ratio, model size, logging | `--configs boat size12m`, or any key on the command line, e.g. `--run.train_ratio 128` |
 
 Rules:
@@ -92,7 +92,7 @@ Rules:
 | Derived value | Formula | With defaults | Used by |
 |---|---|---|---|
 | Camera resolution `camera_m_per_px` | `camera.footprint_m / camera.size_px` | 4 / 64 = 0.0625 m/px | map building (data pipeline), camera crop |
-| Coverage image pixel | `world.area_m / coverage.obs_size_px` | 40 / 64 = 0.625 m | coverage image |
+| Coverage image pixel | `world.area_m / coverage.obs_size_px` | 20 / 64 = 0.3125 m | coverage image |
 | Coverage grid size | `world.area_m / coverage.cell_m` | 320 × 320 cells | coverage |
 | Cells per coverage pixel | `coverage pixel / coverage.cell_m` | 5 × 5 | coverage image (block average) |
 | Map pixels per cell | `coverage.cell_m / camera_m_per_px` | 2 × 2 | value per cell |
@@ -129,7 +129,7 @@ not come from data.
 | `dynamics.current_max`, `current_noise` | 0.1, 0.02 m/s | [estimate]; the paper gives no current data | GNSS drift while the boat idles, if any |
 | `sensors.gps_noise_m` | 0.7 m (now 0.01 m, §12.2 H) | [data: `Boat_GNSS_Data.xlsx`, data plan §13.1] receiver-reported horizontal σ per axis, median 0.71 m (p10 0.59, p90 0.80) over 43,072 fixes; plain GPS fix, no RTK. The paper states no accuracy | Already from data; it is the receiver's own estimate, so check against the scatter along straight runs |
 | `sensors.heading_noise_rad`, `speed_noise`, `turn_noise` | 0.03 rad, 0.05 m/s, 0.02 rad/s | [estimate] | GNSS/IMU logs |
-| `world.area_m` | 40 m | [design], sized to fit inside most flights (41–333 × 18–199 m) [data: data plan §2] | Mapped area of each built map (`meta.yaml`) |
+| `world.area_m` | 20 m (was 40 m until 22 Dec 2026) | [design] Lara, §12.2 E: a ≈ 1 m footprint covers ≈ 77 % of it on one battery, and ≈ 10× more usable windows survive the 30-day rule (data_sites.md) | Mapped area of each built map (`meta.yaml`) |
 | `world.min_mapped_frac` | 0.5 | [estimate] | Shape of each built map's mask |
 | `world.outside_rgb` | dark water `[8, 24, 32]` | [estimate] | Deep-water pixels in the drone maps |
 
@@ -212,7 +212,7 @@ any task with two image observations (ours has `image` and `coverage`); the loop
 ### World
 | Item | Default | Notes |
 |---|---|---|
-| Survey window (`world.area_m`) | 40 m × 40 m, cut from a processed map | To be chosen for the real footprint: 20 m proposed (§12.2 E) |
+| Survey window (`world.area_m`) | 20 m × 20 m, cut from a processed map | Decided 22 Dec 2026 (§12.2 E); changeable in `env.yaml` |
 | Window must be mapped (`world.min_mapped_frac`) | ≥ 50 % | Unmapped parts count as outside the area. Placeholder (§1c) |
 | Random rotation (`world.random_rotation`) | on | Policy cannot memorise compass directions |
 | Map resolution | Derived: `camera.footprint_m / camera.size_px` = 0.0625 m/px (§1b) | 64 px camera = 4 m, as in handoff. Not set in any file |
@@ -302,7 +302,7 @@ implements the same interface.
 | `log/outside` | () float32 | 1 if outside the area | logs only |
 
 ### Coverage (`coverage.py`)
-- Fine grid at `coverage.cell_m` = 0.125 m (320×320 cells for a 40 m window). A cell counts as seen when its centre falls in
+- Fine grid at `coverage.cell_m` = 0.0625 m (320×320 cells for the 20 m window; 0.125 m for 40 m). A cell counts as seen when its centre falls in
   the rotated 4×4 m footprint (32×32 cells when axis-aligned).
 - Value per cell = mean of the value layer over the cell (2×2 map pixels at 0.0625 m/px), precomputed at reset.
 - Observation image = fine grid block-averaged to 64×64: each pixel is the mean of a 5×5 block of cells
@@ -456,8 +456,7 @@ dataset's own source once real maps exist, and repeat 5–6. Then tune the `degr
 
 ## 10. Open questions
 
-1. **Survey window size for the real footprint** (§12.2 E): 20 m with today's battery (proposed),
-   or 40 m with a 4× longer battery and episodes.
+1. ~~Survey window size~~: **20 m, decided 22 Dec 2026** (§12.2 E); set in `env.yaml`.
 
 Resolved on 22 Dec 2026 (now in §1):
 - GPU: training runs on this machine's RTX 3090.
@@ -580,10 +579,14 @@ The camera today sees 4 m × 4 m = 16 m². The real boat sees about 1 m², rough
   `area_weight: 1.0`). At about 1 m² of new seafloor per step this is close to today's scale.
 - The derived "cells per footprint" goes.
 
-**E. Survey window and battery** (open: Lara decides, §12.4)
+**E. Survey window and battery** (decided 22 Dec 2026 by Lara: option 1, 20 m; **done in `env.yaml`**)
+- Set: `world.area_m: 20`, and `coverage.cell_m: 0.125 → 0.0625` so the grid divides the 0.3125 m obs pixel
+  (still 320 × 320 cells). Tests that placed the boat at (20, 20) now use the window centre; 24 pass.
+- Until A is built the footprint is still a fixed 4 m, so `config.derive()` warns that one battery sees
+  300 % of the window. The warning goes away with the depth footprint (≈ 1 m). Lara may change the window later in `env.yaml`.
 - At a 1.03 m footprint and full speed, today's battery (200 steps, 300 m) sees about 310 m², only
   19 % of a 40 m window. `config.derive()` would warn, since its range is 50–95 %.
-- Option 1 (proposed): `world.area_m: 20` (400 m²). The same battery covers about 77 %, episodes
+- Option 1 (**chosen**): `world.area_m: 20` (400 m²). The same battery covers about 77 %, episodes
   stay at today's length, the 64 px coverage image is 0.31 m/px (a footprint is about 3 px), and
   more windows fit in the labelled area.
 - Option 2: keep 40 m and make the battery last about 4 times longer (`battery.*` ÷ 4,
@@ -637,12 +640,31 @@ The camera today sees 4 m × 4 m = 16 m². The real boat sees about 1 m², rough
 **K. Housekeeping in `env.yaml` and this plan**
 - The source-tag header still describes AMP2026. `[data]` now means Seatizen (data plan or §12.1).
 - `maps.folder.root` → `/var/tmp/landauro/data/boatsim/processed/seatizen`; `splits` →
-  `train: ['REU-ST-LEU/*']`, `eval: ['REU-TROU-DEAU/*']`.
+  `train: ['REU-ST-LEU/*']`, `eval: ['REU-TROU-DEAU/*']` (superseded by L: splits move to `configs/splits.yaml`).
 - The `max_speed` comment and §1c point to the deleted "data plan §13.1" (`gps_noise_m` is fixed).
 - The `world.area_m` comment cites AMP2026 flight sizes.
 - `world.outside_rgb` can be measured from deep-water pixels in the orthophotos.
 - In this plan, the §1c table still cites AMP2026 sources (superseded by §12.1).
 - Switch `maps.source: procedural → folder` only after data plan D6.
+
+**L. Experiment splits file** (decided by Lara, 22 Dec 2026; to build)
+- The data pipeline now builds maps for every eligible site (data plan §3). Which maps train and
+  which evaluate is chosen per experiment in a new file, `boatsim/configs/splits.yaml`: named
+  `experiments`, each with `train: [patterns]` and `eval: {set_name: [patterns]}`, and an `active` name.
+  Patterns are folder globs under `maps.folder.root`; a bare site code means `<code>/*`.
+- `maps.folder` gets `splits_file: configs/splits.yaml` and `experiment: null` (null = the file's
+  `active`), plus a `--splits <name>` override on `tools/play.py`, `tools/baselines.py` and the
+  DreamerV3 boat config. The current inline `maps.folder.splits` stays as a fallback when
+  `splits_file` is null.
+- **Several eval sets, scored separately**: each eval set gets its own map list and its own logged
+  scores (e.g. `eval/trou_deau/...`, `eval/hermitage/...`), never averaged together. The DreamerV3
+  eval loop needs one eval env group per set, or a per-map set tag in the episode info.
+- `check_overlap: true`: at start, refuse if any train map and eval map overlap on the ground,
+  using the CRS and top-left UTM corner the pipeline writes in `meta.yaml` (data plan §6). Maps in
+  different CRSs (Réunion EPSG:32740, Aldabra EPSG:32738) never overlap.
+- The run's logdir records the experiment name and the resolved map list.
+- Tests: patterns resolve to the expected folders; unknown experiment name fails; overlap check
+  catches a train/eval pair sharing ground; two eval sets log separately.
 
 ### 12.3 Tests to add
 
@@ -659,7 +681,7 @@ The camera today sees 4 m × 4 m = 16 m². The real boat sees about 1 m², rough
 
 ### 12.4 Order of work and open choice
 
-1. Lara picks the window option in E (20 m proposed, or 40 m with a 4× battery).
+1. ~~Lara picks the window option in E~~: 20 m, set in `env.yaml` (22 Dec 2026).
 2. C (depth layer), then A and B (camera), then D (coverage, reward), then F–K (config values,
    placeholder maps, housekeeping), with the §12.3 tests.
 3. Re-run the baselines (§9) on the new placeholder maps, then the first Dreamer run (milestone 6).

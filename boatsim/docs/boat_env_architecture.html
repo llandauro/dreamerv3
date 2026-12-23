@@ -53,10 +53,10 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <h1>BoatSim trains with DreamerV3 through the repo's existing gym adapter</h1>
 <p class="lede">A new <code>boatsim</code> package simulates a survey boat over seafloor maps. The maps come from a pluggable map source, so no dataset is built in: placeholder maps generated in memory for now, map folders from any pipeline, or a small class for a new dataset. DreamerV3 needs one new suite entry, an eval-split hook and a config block. Built and tested on placeholder maps, 22 Dec 2026. Every setting comes from <code>env.yaml</code>. The hidden value layer drives the reward, and the agent never observes it.</p>
 <ul class="figs">
-<li><b>40 × 40 m</b><span>survey window per episode</span></li>
+<li><b>20 × 20 m</b><span>survey window per episode (40 m until 22 Dec 2026)</span></li>
 <li><b>4 m</b><span>camera footprint today, 64 px. Planned: follows the depth under the boat, ≈ 0.4–2 m at the Seatizen sites (env plan §12)</span></li>
 <li><b>1 s</b><span>time step, ≤ 1.5 m/s</span></li>
-<li><b>≈ 75 %</b><span>of the window seeable on one battery</span></li>
+<li><b>≈ 77 %</b><span>of the window seeable on one battery with the planned ≈ 1 m footprint (today’s fixed 4 m sees it 3×)</span></li>
 </ul>
 </div></header>
 <main class="w">
@@ -111,7 +111,7 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <text class="s" x="540.0" y="129">cache, random map by split</text>
 <rect class="bx" x="700" y="70" width="200" height="70" rx="6"/>
 <text class="t" x="800.0" y="94">Survey window</text>
-<text class="s m" x="800.0" y="113">maps.py, 40 m, rotated</text>
+<text class="s m" x="800.0" y="113">maps.py, 20 m, rotated</text>
 <text class="s" x="800.0" y="129">rgb · value · mask</text>
 <rect class="bx" x="440" y="220" width="200" height="70" rx="6"/>
 <text class="t" x="540.0" y="244">Dynamics</text>
@@ -128,7 +128,7 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <rect class="bx" x="700" y="370" width="200" height="70" rx="6"/>
 <text class="t" x="800.0" y="394">Coverage</text>
 <text class="s m" x="800.0" y="413">coverage.py</text>
-<text class="s" x="800.0" y="429">0.125 m seen grid → 64×64</text>
+<text class="s" x="800.0" y="429">0.0625 m seen grid → 64×64</text>
 <rect class="bx" x="960" y="370" width="200" height="70" rx="6"/>
 <text class="t" x="1060.0" y="394">Reward</text>
 <text class="s m" x="1060.0" y="413">reward.py</text>
@@ -178,23 +178,24 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 </figure>
 
 <h2>Each step, in order</h2>
-<p>At reset, the <b>map library</b> asks the configured <b>map source</b> for a map from the training split (held-out reef area for eval runs) and cuts a 40 m window at a random position and angle.</p>
+<p>At reset, the <b>map library</b> asks the configured <b>map source</b> for a map from the training split (held-out reef area for eval runs) and cuts a 20 m window at a random position and angle. Which sites train and which evaluate will come from <code>configs/splits.yaml</code>, one named experiment at a time (env plan §12.2 L).</p>
 <ol>
 <li>The action in [−1, 1]² becomes a commanded speed (0 to 1.5 m/s, no reverse, so −1 means stop) and turn rate. <b>Dynamics</b> applies a 2 s lag, integrates the pose and adds the episode's current.</li>
 <li><b>Camera</b> crops 64 × 64 px (4 × 4 m) under the boat, rotated so image-up is boat-forward.</li>
-<li><b>Coverage</b> marks the 0.125 m cells in the footprint and reports which are new.</li>
+<li><b>Coverage</b> marks the 0.0625 m cells in the footprint and reports which are new.</li>
 <li><b>Reward</b> sums the hidden value of the newly seen cells (m² of coral seen) and subtracts energy and out-of-area penalties.</li>
 <li><b>Sensors</b> add GPS noise (σ 0.01 m, the Seatizen boat's corrected GPS) and compass noise, and drain the battery faster at high speed.</li>
 <li><b>BoatEnv</b> ends the episode on an empty battery or at the hard boundary (<code>is_terminal</code>), or on the step limit (time-out only). With <code>boundary_mode: clamp</code> the boundary holds the boat like a wall instead of ending the episode.</li>
 </ol>
 
 <h2>Planned for real Seatizen maps (env plan §12, not built yet)</h2>
-<p>Measured from 177 Seatizen boat sessions on 22 Dec 2026 and agreed with Lara. A new simulator session builds these; one choice, the window size, is still open.</p>
+<p>Measured from 177 Seatizen boat sessions on 22 Dec 2026 and agreed with Lara. A new simulator session builds these. All choices are made.</p>
 <ul>
 <li><b>Camera follows depth:</b> each step the footprint is 0.86 × the depth under the boat (measured, data check C7; St-Leu median ≈ 1.03 m), still 64 × 64 px. Fixed 4 m stays as an option.</li>
 <li><b>Maps keep their own resolution</b> (1.5 cm/px for Seatizen) and carry a depth layer; the camera resamples them.</li>
 <li><b>Reward per m²</b> of new coral, so it does not depend on the footprint size.</li>
-<li><b>Survey window:</b> 20 m with today's battery (proposed) or 40 m with a 4× battery. A ≈ 1 m camera sees only 18 % of a 40 m window on today's battery.</li>
+<li><b>Survey window:</b> decided 20 m (set in <code>env.yaml</code>, changeable). A ≈ 1 m camera would see only 18 % of a 40 m window on today's battery.</li>
+<li><b>Splits per experiment:</b> <code>configs/splits.yaml</code> names experiments with a train list and several eval sets, each scored separately; a check refuses train and eval maps that overlap on the ground.</li>
 <li><b>Unlabelled seafloor stays out</b> of the maps; windows must be ≥ 80 % labelled.</li>
 <li><b>Values from the data:</b> max turn rate 0.8 rad/s; max speed 1.5 m/s confirmed; GPS noise is already 0.01 m in env.yaml (the boat's corrected GPS).</li>
 <li><b>Placeholder maps</b> get 30–50 % coral (real sites 24–55 %, today's placeholders 2–7 %) and a depth field.</li>
