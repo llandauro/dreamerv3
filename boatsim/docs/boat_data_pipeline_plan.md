@@ -225,7 +225,15 @@ The value comes from the model scores of the boat frames, not from the drone ima
 
 - **Classes and weights** (`value.classes`): each class score is multiplied by its weight. Default:
   weight 1 for every live-coral class (the Acropora and non-Acropora growth forms, Millepora,
-  `Living_coral`), weight 0 for everything else, including `Dead_coral` and `Bleached_coral`.
+  `Living_coral`) and for `Bleached_coral`, weight 0 for everything else, including `Dead_coral`
+  (sand, rubble, algae, rock). **Decided by Lara 22 Dec 2026:** the goal is to explore bleached and
+  live coral alike. C1 rerun with bleached included: unchanged (recall 133/147, 2/18 false at 0.3;
+  bleached score ≤ 0.07 on frames people did not mark bleached). The model rarely predicts bleaching
+  here (0 % of St-Leu frames, 1.3 % at Trou d'Eau), and only 19 of 14,821 human-labelled frames show it
+  (La Saline, St-Gilles), so its accuracy at our sites is unmeasured. Bleaching is short-lived, so it
+  is the value most exposed to the reef changing between boat and drone dates; `labels.max_days_from_flight`
+  (§12) can limit that. Dead coral stays 0: predicted in ~28 % of frames and ≥ 0.3 on 3 of
+  the 18 frames without coral, so it would mostly pay for rubble.
 - **Combining** (`value.combine`): `max` (default) takes the highest weighted score, so a frame
   full of one coral type counts fully. `sum` (clipped at 1) is the alternative.
 - **Score or label** (`value.use`): `label` (default) makes a frame worth 1 when its combined
@@ -400,8 +408,8 @@ values, `rgb.jpg`, and the `env.yaml` settings for `maps.source: folder` (root
 
 ## 15. Decisions needed from you
 
-1. **What counts as coral** (§7): all live-coral classes at weight 1, dead and bleached at 0, combined
-   with `max` (proposed)? Or, for example, a lower weight for some growth forms?
+1. ~~What counts as coral~~: **decided 22 Dec 2026**, live-coral classes and `Bleached_coral` at
+   weight 1, `Dead_coral` and all non-coral classes at 0, combined with `max` (§7, `data.yaml`).
 2. ~~Unlabelled drone area~~: **decided 22 Dec 2026**, cut out (`unmapped`, §7).
 3. ~~Drone flights~~: **decided 22 Dec 2026**, each flight becomes its own maps; a flight is used if
    its orthophoto holds at least 3 non-overlapping windows of `world.area_m` that are ≥ 80 %
