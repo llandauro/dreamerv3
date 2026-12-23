@@ -10,10 +10,14 @@ def render_topdown(env):
   r = cfg.render
   rgb = win.rgb.astype(np.float32)
   # Tint seen cells (upsampled from the coverage grid to raster pixels).
-  k = cfg.derived.map_px_per_cell
-  seen = np.zeros(win.mapped.shape, bool)
-  m, a = win.margin_px, win.area_px
-  seen[m:m + a, m:m + a] = np.kron(env.coverage.seen, np.ones((k, k), bool))
+  # Raster pixel centre -> coverage cell, per axis (the raster has the map's
+  # own resolution, env plan §12.2 B).
+  cov = env.coverage
+  centres = (np.arange(win.rgb.shape[0]) + 0.5) * win.res - win.margin_m
+  cell = np.floor(centres / cov.cell_m).astype(np.int64)
+  inside = (cell >= 0) & (cell < cov.n)
+  cell = np.clip(cell, 0, cov.n - 1)
+  seen = cov.seen[np.ix_(cell, cell)] & inside[:, None] & inside[None, :]
   rgb[seen] = rgb[seen] * (1 - r.seen_tint) + 255 * r.seen_tint * np.array(
       [1.0, 0.9, 0.2])
   img = Image.fromarray(rgb.astype(np.uint8))
@@ -35,7 +39,7 @@ def render_topdown(env):
   n = corners.shape[0] - 1
   quad = [corners[0, 0], corners[0, n], corners[n, n], corners[n, 0]]
   draw.polygon([px(q) for q in quad], outline=(0, 255, 0))
-  nose = s.pos + cfg.camera.footprint_m / 2 * np.array(
+  nose = s.pos + env.camera.footprint / 2 * np.array(
       [np.cos(s.psi), np.sin(s.psi)])
   draw.line([px(s.pos), px(nose)], fill=(0, 255, 0), width=2)
   return np.array(img)

@@ -9,22 +9,23 @@ from boatsim.camera import Camera
 from boatsim.coverage import Coverage
 from boatsim.dynamics import Dynamics, _lag
 from boatsim.env import BoatEnv
-from boatsim.maps import Window
+from boatsim.maps import Window, build_pyramid, pyramid_depth, window_geometry
 from boatsim.tests.conftest import make_cfg
 
 STOP = np.array([-1.0, 0.0])
 FULL = np.array([1.0, 0.0])
 
 
-def _random_window(cfg, seed=0):
-  d = cfg.derived
+def _random_window(cfg, seed=0, res=None):
+  res = res or cfg.derived.camera_m_per_px
+  margin_px, area_px, n = window_geometry(cfg, res)
   rng = np.random.default_rng(seed)
-  n = d.window_px
   rgb = rng.integers(0, 256, (n, n, 3), dtype=np.uint8)
   mapped = np.ones((n, n), bool)
   value = rng.uniform(0, 1, (n, n)).astype(np.float32)
-  return Window(rgb, mapped, value, d.camera_m_per_px, d.margin_px, d.area_px,
-                'test', np.zeros(2), 0.0)
+  return Window(rgb, mapped, value, res, margin_px, area_px, 'test',
+                np.zeros(2), 0.0,
+                levels=build_pyramid(rgb, pyramid_depth(cfg, res)))
 
 
 # ---------------------------------------------------------------- camera
@@ -54,9 +55,10 @@ def test_camera_outside_raster_is_outside_colour(cfg):
 def test_footprint_cell_count(cfg):
   cov = Coverage(cfg)
   cov.reset(_random_window(cfg))
-  new, _ = cov.update(cfg.world.area_m / 2, cfg.world.area_m / 2, 0.0)
-  assert new == cfg.derived.cells_per_footprint
-  assert cov.update(cfg.world.area_m / 2, cfg.world.area_m / 2, 0.0) == (0, 0.0)
+  f = cfg.camera.footprint_m
+  new, _ = cov.update(cfg.world.area_m / 2, cfg.world.area_m / 2, 0.0, f)
+  assert new == round(f / cfg.coverage.cell_m) ** 2
+  assert cov.update(cfg.world.area_m / 2, cfg.world.area_m / 2, 0.0, f) == (0, 0.0)
 
 
 def test_standing_still_sees_nothing_new(still_cfg):
@@ -73,7 +75,8 @@ def test_coverage_image_matches_grid(cfg):
   cov.reset(_random_window(cfg))
   rng = np.random.default_rng(0)
   for _ in range(30):
-    cov.update(*rng.uniform(0, cfg.world.area_m, 2), rng.uniform(-3, 3))
+    cov.update(*rng.uniform(0, cfg.world.area_m, 2), rng.uniform(-3, 3),
+               cfg.camera.footprint_m)
   n, b = cfg.coverage.obs_size_px, cfg.derived.cells_per_obs_px
   full = np.round(cov.seen.reshape(n, b, n, b).mean((1, 3)) * 255)
   np.testing.assert_array_equal(cov.image(5, 5, 0)[..., 0], full)
@@ -91,8 +94,8 @@ def test_area_reward_bounded_by_map_value_and_no_double_pay(cfg):
   while not done:
     _, _, done, info = env.step(rng.uniform(-1, 1, 2))
     area += info['reward_terms']['area']
-  bound = (env.coverage.total_value * cfg.reward.area_weight /
-           cfg.derived.cells_per_footprint)
+  bound = (env.coverage.total_value * cfg.reward.area_weight *
+           cfg.coverage.cell_m ** 2)
   assert area <= bound + 1e-6
 
 
@@ -101,11 +104,13 @@ def test_full_new_footprint_pays_area_weight(cfg):
   win.value[:] = 1.0
   cov = Coverage(cfg)
   cov.reset(win)
-  _, value = cov.update(cfg.world.area_m / 2, cfg.world.area_m / 2, 0.0)
+  f = cfg.camera.footprint_m
+  _, value = cov.update(cfg.world.area_m / 2, cfg.world.area_m / 2, 0.0, f)
   from boatsim.reward import Reward
   from boatsim.dynamics import State
-  r, terms = Reward(cfg)(value, State(0, 0, 0, 0, 0), False, False)
-  assert terms['area'] == pytest.approx(cfg.reward.area_weight)
+  r, terms = Reward(cfg)(value, State(0, 0, 0, 0, 0), False, False, False)
+  # Reward per m^2 (env plan §12.2 D): a whole new coral footprint pays f^2.
+  assert terms['area'] == pytest.approx(cfg.reward.area_weight * f * f)
 
 
 # ---------------------------------------------------------------- dynamics

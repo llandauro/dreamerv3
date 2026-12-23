@@ -35,7 +35,7 @@ defaults:
     minecraft: {size: [64, 64], break_speed: 100.0, logs: False, length: 36000}
     dmc: {size: [64, 64], repeat: 1, proprio: True, image: True, camera: -1}
     loconav: {size: [64, 64], repeat: 1, camera: -1}
-    boat: {use_seed: True, use_logdir: True, env_config: boatsim/configs/env.yaml, data_config: ''}
+    boat: {use_seed: True, use_logdir: True, env_config: boatsim/configs/env.yaml, data_config: '', splits: ''}
 
   replay:
     size: 5e6

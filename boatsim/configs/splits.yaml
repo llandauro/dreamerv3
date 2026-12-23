@@ -11,7 +11,8 @@
 # Site codes are the drone session's place code (the folder names the pipeline writes).
 #
 # Each eval set is scored and logged separately (env plan §12.2 L), never averaged together.
-# Status: read by the simulator once env plan §12.2 L is built; until then env.yaml maps.folder.splits.
+# Read by the simulator (boatsim/splits.py) when env.yaml maps.source is folder. Pick another
+# experiment with --splits <name> (tools) or --env.boat.splits <name> (DreamerV3).
 
 active: reunion_baseline              # experiment used when no --splits name is given
 

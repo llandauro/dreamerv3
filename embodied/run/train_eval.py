@@ -31,6 +31,9 @@ def train_eval(
   train_epstats = elements.Agg()
   eval_episodes = collections.defaultdict(elements.Agg)
   eval_epstats = elements.Agg()
+  # Envs that tag episodes with log/eval_set/<name> (BoatSim) get their eval
+  # scores logged per set, never averaged across sets.
+  eval_set_epstats = collections.defaultdict(elements.Agg)
   policy_fps = elements.FPS()
   train_fps = elements.FPS()
 
@@ -60,14 +63,19 @@ def train_eval(
         episode.add(key + '/sum', value, agg='sum')
     if tran['is_last']:
       result = episode.result()
+      eval_set = _pop_eval_set(result)
+      if mode == 'eval' and eval_set:
+        prefix, stats = f'episode_eval_{eval_set}', eval_set_epstats[eval_set]
+      else:
+        prefix, stats = 'episode', epstats
       logger.add({
           'score': result.pop('score'),
           'length': result.pop('length'),
-      }, prefix='episode')
+      }, prefix=prefix)
       rew = result.pop('rewards')
       if len(rew) > 1:
         result['reward_rate'] = (np.abs(rew[1:] - rew[:-1]) >= 0.01).mean()
-      epstats.add(result)
+      stats.add(result)
 
   fns = [bind(make_env_train, i) for i in range(args.envs)]
   driver_train = embodied.Driver(fns, parallel=(not args.debug))
@@ -133,6 +141,8 @@ def train_eval(
       driver_eval.reset(agent.init_policy)
       driver_eval(eval_policy, episodes=args.eval_eps)
       logger.add(eval_epstats.result(), prefix='epstats')
+      for name, agg in eval_set_epstats.items():
+        logger.add(agg.result(), prefix=f'epstats_eval_{name}')
       if len(replay_train):
         carry_report, mets = reportfn(carry_report, stream_report)
         logger.add(mets, prefix='report')
@@ -156,3 +166,15 @@ def train_eval(
       cp.save()
 
   logger.close()
+
+
+def _pop_eval_set(result):
+  """Remove log/eval_set/<name>/* from an episode result; return the name
+  whose tag was set during the episode, or None."""
+  found = None
+  for key in [k for k in result if k.startswith('log/eval_set/')]:
+    value = result.pop(key)
+    name, _, agg = key[len('log/eval_set/'):].rpartition('/')
+    if agg == 'max' and float(value) > 0.5:
+      found = name
+  return found

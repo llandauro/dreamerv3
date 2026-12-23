@@ -251,7 +251,8 @@ def make_env(config, index, **overrides):
 def make_eval_env(config, index, **overrides):
   # Suites with held-out evaluation maps get split='eval'; others are unchanged.
   if config.task.startswith('boat_'):
-    overrides = {'split': 'eval', **overrides}
+    # eval_index: one eval set per env, scored separately (boat env plan §12.2 L).
+    overrides = {'split': 'eval', 'eval_index': index, **overrides}
   return make_env(config, index, **overrides)
 
 

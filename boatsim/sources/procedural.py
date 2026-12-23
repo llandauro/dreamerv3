@@ -3,14 +3,18 @@
 Lets the simulator run and train before any dataset is processed. Each map is
 a textured sand background with clustered blobs of a few classes (live coral,
 dead coral, algae by default); the value layer is exact, from each class's
-value. All settings are in env.yaml -> maps.procedural.
+value. Each map also gets a smooth depth field in depth_range_m (env plan
+§12.2 C), drawn from its own random stream so the images do not change with
+it. All settings are in boatsim/tests/procedural.yaml -> maps.procedural
+(merged over env.yaml by load_config(merge=...)); m_per_px null = the
+camera's sample spacing.
 
 Map i of the train split uses seed `seed + i`; eval maps start at
 `seed + eval_seed_offset`, so the two never share a map.
 """
 
 import numpy as np
-from scipy import ndimage
+from PIL import Image
 
 from boatsim.sources import MapSource, register
 from boatsim.world import WorldMap
@@ -26,6 +30,8 @@ class ProceduralSource(MapSource):
     self.count = int(options.maps[split])
     offset = options.seed + (options.eval_seed_offset if split == 'eval' else 0)
     self.seeds = [offset + i for i in range(self.count)]
+    # Own resolution if set (env plan §12.2 B), else the camera's spacing.
+    self.map_m_per_px = options.get('m_per_px') or m_per_px
 
   def names(self):
     return [f'procedural_{self.split}_{i:04d}' for i in range(self.count)]
@@ -33,10 +39,15 @@ class ProceduralSource(MapSource):
   def load_map(self, name):
     index = int(name.rsplit('_', 1)[1])
     seed = self.seeds[index]
-    rgb, mapped, value = generate(self.options, self.m_per_px, seed)
+    res = self.map_m_per_px
+    rgb, mapped, value = generate(self.options, res, seed)
+    depth = None
+    if self.options.get('depth_range_m'):
+      depth = generate_depth(self.options, res, seed, mapped.shape)
     return WorldMap.from_arrays(
-        rgb, self.m_per_px, mapped, value,
-        {'source': 'procedural', 'seed': seed, 'split': self.split})
+        rgb, res, mapped, value,
+        {'source': 'procedural', 'seed': seed, 'split': self.split},
+        depth=depth)
 
 
 def _noise(rng, shape, cell_px):
@@ -44,7 +55,9 @@ def _noise(rng, shape, cell_px):
   h, w = shape
   gh, gw = int(np.ceil(h / cell_px)) + 3, int(np.ceil(w / cell_px)) + 3
   coarse = rng.standard_normal((gh, gw)).astype(np.float32)
-  fine = ndimage.zoom(coarse, cell_px, order=1, prefilter=False)
+  # Bilinear upsampling (PIL is ~10x faster than ndimage.zoom at 1.5 cm/px).
+  fine = np.asarray(Image.fromarray(coarse, 'F').resize(
+      (gw * cell_px, gh * cell_px), Image.BILINEAR))
   fine = fine[cell_px:cell_px + h, cell_px:cell_px + w]
   return fine / (np.abs(fine).max() + 1e-6)
 
@@ -115,3 +128,12 @@ def generate(o, m_per_px, seed):
     mapped &= (yy - c[1]) ** 2 + (xx - c[0]) ** 2 > r ** 2
 
   return np.clip(rgb, 0, 255).astype(np.uint8), mapped, value
+
+
+def generate_depth(o, m_per_px, seed, shape):
+  """Smooth depth field (metres) spanning about o.depth_range_m."""
+  rng = np.random.default_rng([seed, 1])   # separate stream from generate()
+  lo, hi = o.depth_range_m
+  cell_px = max(1, int(round(o.depth_scale_m / m_per_px)))
+  field = _noise(rng, shape, cell_px)      # about [-1, 1]
+  return (lo + (hi - lo) * (field + 1) / 2).astype(np.float32)

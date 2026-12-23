@@ -13,15 +13,17 @@ Use it with, in env.yaml:
 What the simulator needs from each map, and nothing more:
 
   rgb       (H, W, 3) uint8   top-down seafloor image, north up (row 0 = north)
-  m_per_px  float             metres per pixel. Ideally equal to self.m_per_px
-                              (the camera's resolution); otherwise set
-                              maps.resolution_mismatch: resample
+  m_per_px  float             metres per pixel, any value: with
+                              maps.resolution_mismatch: keep (default) the
+                              camera resamples the map (env plan §12.2 B)
   mapped    (H, W) bool       True where there is real seafloor. None = all
   value     (H, W) float 0-1  how much each pixel counts as "coral" for the
                               reward. None = maps.missing_value decides
                               (uniform: every mapped pixel is worth 1)
+  depth     (H, W) float m    optional water depth, NaN = unknown; pass it as
+                              WorldMap.from_arrays(..., depth=...)
 
-Maps should be at least world.area_m across (40 m by default) with at least
+Maps should be at least world.area_m across (20 m by default) with at least
 world.min_mapped_frac of a window mapped, or no survey window will fit.
 """
 

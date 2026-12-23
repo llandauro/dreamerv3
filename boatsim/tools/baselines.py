@@ -1,8 +1,10 @@
 """Random and lawnmower baselines with the same metrics as DreamerV3 (plan §7).
 
-  .venv/bin/python -m boatsim.tools.baselines [--split eval] [--out results.json]
+  .venv/bin/python -m boatsim.tools.baselines [--split eval] [--splits NAME] [--out results.json]
 
-Episodes and seed come from env.yaml -> baselines.
+Episodes and seed come from env.yaml -> baselines. With a splits file
+(maps.source: folder), --split eval scores every eval set of the experiment
+separately (env plan §12.2 L); --split eval/<set> scores one.
 """
 
 import argparse
@@ -11,6 +13,7 @@ import json
 
 import numpy as np
 
+from boatsim import splits
 from boatsim.config import load_config
 from boatsim.env import BoatEnv
 from boatsim.tools.policies import POLICIES
@@ -50,23 +53,31 @@ def summarise(rows):
 def main():
   p = argparse.ArgumentParser(description=__doc__)
   p.add_argument('--env-config', default=None)
-  p.add_argument('--split', default='eval', choices=['train', 'eval'])
+  p.add_argument('--split', default='eval', help="train, eval or eval/<set>")
+  p.add_argument('--splits', default=None,
+                 help='experiment in the splits file (default: its active one)')
   p.add_argument('--policies', nargs='+', default=list(POLICIES))
   p.add_argument('--episodes', type=int, default=None,
                  help='default: baselines.episodes in env.yaml')
   p.add_argument('--out', default=None, help='write per-episode JSON here')
   args = p.parse_args()
-  cfg = load_config(args.env_config)
+  over = {'maps.folder.experiment': args.splits} if args.splits else None
+  cfg = load_config(args.env_config, overrides=over)
   episodes = args.episodes or cfg.baselines.episodes
+  sets = splits.eval_set_names(cfg)
+  split_list = ([f'eval/{s}' for s in sets] if args.split == 'eval' and sets
+                else [args.split])
   results = {}
-  for name in args.policies:
-    rows = run(cfg, name, args.split, episodes, cfg.baselines.seed)
-    results[name] = {'summary': summarise(rows), 'episodes': rows}
-    s = results[name]['summary']
-    print(f'{name:10s} return {s["return"]["mean"]:7.2f} ± {s["return"]["std"]:5.2f}'
-          f'  value found {s["value_found"]["mean"]:.3f}'
-          f'  coverage {s["coverage"]["mean"]:.3f}'
-          f'  length {s["length"]["mean"]:6.1f}  ends {s["reasons"]}')
+  for split in split_list:
+    for name in args.policies:
+      rows = run(cfg, name, split, episodes, cfg.baselines.seed)
+      key = name if len(split_list) == 1 else f'{split}/{name}'
+      results[key] = {'summary': summarise(rows), 'episodes': rows}
+      s = results[key]['summary']
+      print(f'{key:24s} return {s["return"]["mean"]:7.2f} ± {s["return"]["std"]:5.2f}'
+            f'  value found {s["value_found"]["mean"]:.3f}'
+            f'  coverage {s["coverage"]["mean"]:.3f}'
+            f'  length {s["length"]["mean"]:6.1f}  ends {s["reasons"]}')
   if args.out:
     with open(args.out, 'w') as f:
       json.dump(results, f, indent=1)

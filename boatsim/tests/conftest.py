@@ -6,18 +6,30 @@ from boatsim.config import load_config
 
 warnings.filterwarnings('ignore', message='.*Gym has been unmaintained.*')
 
-# Small, fast placeholder maps for tests.
+# Small, fast placeholder maps for tests. The older tests run the camera in
+# fixed mode at 4 m (env plan §12.3 "fixed mode unchanged"); depth mode has
+# its own tests (DEPTH).
 SMALL = {
     'maps.source': 'procedural',
+    'camera.footprint_mode': 'fixed',
+    'camera.footprint_m': 4.0,
     'maps.procedural.maps': {'train': 2, 'eval': 1},
     'maps.procedural.size_m': 48.0,
+    'maps.procedural.m_per_px': None,   # camera spacing: 6.25 cm at 4 m, fast
 }
+
+
+DEPTH = {'camera.footprint_mode': 'depth', 'camera.footprint_m': 1.0}
+
+
+# Placeholder map settings (moved out of env.yaml when maps.source became folder).
+PROCEDURAL = 'boatsim/tests/procedural.yaml'
 
 
 def make_cfg(**overrides):
   over = dict(SMALL)
   over.update({k.replace('__', '.'): v for k, v in overrides.items()})
-  return load_config(overrides=over)
+  return load_config(overrides=over, merge=[PROCEDURAL])
 
 
 @pytest.fixture

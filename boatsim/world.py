@@ -1,9 +1,11 @@
 """WorldMap: one finished, georeferenced seafloor map, and its files on disk.
 
 A processed map folder holds:
-  rgb.png      top-down seafloor image, north up
+  rgb.jpg      top-down seafloor image, north up (or rgb.png; data.yaml
+               output.rgb_format picks which one save() writes)
   mask.png     255 where the map has real seafloor, 0 where nothing was imaged
   value.png    hidden value layer, 0-255 = worth 0.0-1.0 (the agent never sees it)
+  depth.png    optional, 16-bit water depth in mm, 0 = unknown (env plan §12.2 C)
   meta.yaml    m_per_px plus provenance (dataset, flight, fitted scale, ...)
   preview.jpg  small side-by-side of rgb and value, for checking by eye
 
@@ -29,15 +31,19 @@ class WorldMap:
   value: np.ndarray      # (H, W) float32 in [0, 1]
   m_per_px: float
   meta: dict = dataclasses.field(default_factory=dict)
+  depth: np.ndarray = None  # (H, W) float32 metres, NaN = unknown; None = no layer
 
   @classmethod
-  def from_arrays(cls, rgb, m_per_px, mapped=None, value=None, meta=None):
+  def from_arrays(cls, rgb, m_per_px, mapped=None, value=None, meta=None,
+                  depth=None):
     """Build a map from arrays, checking shapes and types.
 
     rgb: (H, W, 3) uint8. m_per_px: metres per pixel (> 0).
     mapped: (H, W) bool-like, None = everything mapped.
     value: (H, W) floats in [0, 1], None = no value layer (the map source's
     caller fills it per maps.missing_value).
+    depth: (H, W) water depth in metres, NaN (or <= 0) = unknown, None = no
+    depth layer (the camera then uses camera.footprint_m).
     """
     rgb = np.asarray(rgb)
     if rgb.ndim != 3 or rgb.shape[2] != 3:
@@ -55,9 +61,14 @@ class WorldMap:
         raise ValueError(f'value {value.shape} does not match rgb {shape}')
       if value.size and (value.min() < 0 or value.max() > 1):
         raise ValueError('value must lie in [0, 1]')
+    if depth is not None:
+      depth = np.array(depth, np.float32)
+      if depth.shape != shape:
+        raise ValueError(f'depth {depth.shape} does not match rgb {shape}')
+      depth[~(depth > 0)] = np.nan   # also turns NaN and <= 0 into unknown
     if not m_per_px or m_per_px <= 0:
       raise ValueError(f'm_per_px must be positive, got {m_per_px}')
-    return cls(rgb, mapped, value, float(m_per_px), dict(meta or {}))
+    return cls(rgb, mapped, value, float(m_per_px), dict(meta or {}), depth)
 
   @property
   def size_m(self):
@@ -65,14 +76,39 @@ class WorldMap:
     return w * self.m_per_px, h * self.m_per_px
 
   def save(self, folder, output_cfg):
-    """output_cfg: the 'output' block of data.yaml."""
+    """output_cfg: the 'output' block of data.yaml.
+
+    output_cfg.rgb_format (jpg | png, default png) picks the image file; the
+    other one is removed so a folder never holds two images.
+    """
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(self.rgb).save(folder / 'rgb.png')
+    fmt = output_cfg.get('rgb_format', 'png')
+    if fmt not in RGB_FILES:
+      raise ValueError(f"output.rgb_format must be 'jpg' or 'png', got {fmt!r}")
+    if fmt == 'jpg':
+      Image.fromarray(self.rgb).save(
+          folder / 'rgb.jpg', quality=output_cfg.get('rgb_jpeg_quality', 90))
+    else:
+      Image.fromarray(self.rgb).save(folder / 'rgb.png')
+    for other, name in RGB_FILES.items():
+      if other != fmt and (folder / name).exists():
+        (folder / name).unlink()
     Image.fromarray(self.mapped.astype(np.uint8) * 255).save(folder / 'mask.png')
     value8 = np.round(np.clip(self.value, 0, 1) * 255).astype(np.uint8)
     Image.fromarray(value8).save(folder / 'value.png')
-    meta = dict(self.meta, m_per_px=float(self.m_per_px),
+    depth_meta = {}
+    if self.depth is not None:
+      known = np.isfinite(self.depth) & (self.depth > 0)
+      mm = np.zeros(self.depth.shape, np.uint16)
+      mm[known] = np.clip(np.round(self.depth[known] * 1000), 1, 65535)
+      Image.fromarray(mm).save(folder / 'depth.png')
+      depth_meta = {'depth_known_frac': float(known.mean()),
+                    'depth_median_m': (float(np.median(self.depth[known]))
+                                       if known.any() else None)}
+    elif (folder / 'depth.png').exists():
+      (folder / 'depth.png').unlink()
+    meta = dict(self.meta, **depth_meta, m_per_px=float(self.m_per_px),
                 height_px=int(self.mapped.shape[0]),
                 width_px=int(self.mapped.shape[1]),
                 mapped_frac=float(self.mapped.mean()),
@@ -106,7 +142,10 @@ class WorldMap:
     folder = pathlib.Path(folder)
     with open(folder / 'meta.yaml') as f:
       meta = yaml.safe_load(f)
-    rgb = np.array(Image.open(folder / 'rgb.png').convert('RGB'))
+    rgb_path = image_file(folder)
+    if rgb_path is None:
+      raise FileNotFoundError(f'{folder} has no rgb.png or rgb.jpg')
+    rgb = np.array(Image.open(rgb_path).convert('RGB'))
     mask_path = folder / 'mask.png'
     if mask_path.exists():
       mapped = np.array(Image.open(mask_path).convert('L')) > 127
@@ -118,7 +157,23 @@ class WorldMap:
           np.float32) / 255
     else:
       value = None
-    return cls(rgb, mapped, value, float(meta['m_per_px']), meta)
+    depth = None
+    depth_path = folder / 'depth.png'
+    if depth_path.exists():
+      mm = np.array(Image.open(depth_path)).astype(np.float32)
+      depth = np.where(mm > 0, mm / 1000, np.nan).astype(np.float32)
+    return cls(rgb, mapped, value, float(meta['m_per_px']), meta, depth)
+
+
+RGB_FILES = {'png': 'rgb.png', 'jpg': 'rgb.jpg'}
+
+
+def image_file(folder):
+  """The map image of a folder: rgb.png, else rgb.jpg, else None."""
+  for name in RGB_FILES.values():
+    if (pathlib.Path(folder) / name).exists():
+      return pathlib.Path(folder) / name
+  return None
 
 
 def _plain(obj):

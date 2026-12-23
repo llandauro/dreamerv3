@@ -46,13 +46,16 @@ def main():
   p = argparse.ArgumentParser(description=__doc__)
   p.add_argument('--env-config', default=None)
   p.add_argument('--policy', default='lawnmower', choices=list(POLICIES))
-  p.add_argument('--split', default='train', choices=['train', 'eval'])
+  p.add_argument('--split', default='train', help='train, eval or eval/<set>')
+  p.add_argument('--splits', default=None,
+                 help='experiment in the splits file (default: its active one)')
   p.add_argument('--seed', type=int, default=0)
   p.add_argument('--steps', type=int, default=300)
   p.add_argument('--fps', type=int, default=15)
   p.add_argument('--out', default='play.mp4', help='.mp4 or .gif')
   args = p.parse_args()
-  cfg = load_config(args.env_config)
+  over = {'maps.folder.experiment': args.splits} if args.splits else None
+  cfg = load_config(args.env_config, overrides=over)
   env = BoatEnv(cfg, seed=args.seed, split=args.split)
   policy = POLICIES[args.policy](cfg, np.random.default_rng(args.seed))
   obs = env.reset()

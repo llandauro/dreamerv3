@@ -1,9 +1,12 @@
 """What the boat has seen: a fine grid over the survey area.
 
 Grid: coverage.cell_m cells over [0, area_m]^2 in the window frame. A cell is
-seen once its centre falls inside the rotated camera footprint. The value of
+seen once its centre falls inside the rotated camera footprint, whatever its
+size this step (env plan §12.2 D). The value of
 each cell is the mean of the window's value layer over the cell, computed once
-per episode.
+per episode by sampling the raster ceil(cell_m / res) times per cell and axis
+(exactly the pixel mean when cell_m is a whole number of raster pixels; the
+raster has the map's own resolution, env plan §12.2 B).
 
 The observation is the grid block-averaged to obs_size_px:
   ch0  fraction of each pixel already seen
@@ -23,7 +26,6 @@ class Coverage:
     self.n = d.grid_cells
     self.block = d.cells_per_obs_px
     self.obs_n = cfg.coverage.obs_size_px
-    self.half = cfg.camera.footprint_m / 2
     self.centres = (np.arange(self.n) + 0.5) * self.cell_m
     self.seen = np.zeros((self.n, self.n), bool)
     self.cell_value = np.zeros((self.n, self.n), np.float32)
@@ -33,26 +35,23 @@ class Coverage:
     self._seen_img = np.zeros((self.obs_n, self.obs_n), np.uint8)
 
   def reset(self, window):
-    k = self.cfg.derived.map_px_per_cell
-    inner = window.inner(window.value)
-    self.cell_value = inner.reshape(self.n, k, self.n, k).mean((1, 3))
+    self.cell_value = block_mean(window, window.value, self.n, self.cell_m)
     self.total_value = float(self.cell_value.sum())
     self.found_value = 0.0
     self.seen_count = 0
     self.seen[:] = False
     self._seen_img[:] = 0
-    mapped = window.inner(window.mapped).astype(np.float32)
-    b = mapped.shape[0] // self.obs_n
-    self._mapped_img = np.round(
-        mapped.reshape(self.obs_n, b, self.obs_n, b).mean((1, 3)) * 255
-    ).astype(np.uint8)
+    mapped = block_mean(window, window.mapped, self.obs_n,
+                        self.cfg.derived.coverage_px_m)
+    self._mapped_img = np.round(mapped * 255).astype(np.uint8)
 
-  def footprint_cells(self, x, y, psi):
+  def footprint_cells(self, x, y, psi, footprint):
     """Boolean mask of cells (over a bounding box) inside the footprint.
 
     Returns (r0, c0, mask) with mask covering rows r0.. and cols c0..
     """
-    reach = self.half * (abs(np.cos(psi)) + abs(np.sin(psi)))
+    half = footprint / 2
+    reach = half * (abs(np.cos(psi)) + abs(np.sin(psi)))
     c0 = max(0, int(np.floor((x - reach) / self.cell_m)))
     c1 = min(self.n, int(np.ceil((x + reach) / self.cell_m)) + 1)
     r0 = max(0, int(np.floor((y - reach) / self.cell_m)))
@@ -64,11 +63,12 @@ class Coverage:
     c, s = np.cos(psi), np.sin(psi)
     along = dx * c + dy * s
     across = -dx * s + dy * c
-    return r0, c0, (np.abs(along) <= self.half) & (np.abs(across) <= self.half)
+    return r0, c0, (np.abs(along) <= half) & (np.abs(across) <= half)
 
-  def update(self, x, y, psi):
-    """Mark the footprint seen. Returns (number of new cells, their value)."""
-    r0, c0, mask = self.footprint_cells(x, y, psi)
+  def update(self, x, y, psi, footprint):
+    """Mark the footprint seen. Returns (number of new cells, their value
+    summed over cells, i.e. value-weighted cells; times cell_m^2 = m^2)."""
+    r0, c0, mask = self.footprint_cells(x, y, psi, footprint)
     if not mask.size:
       return 0, 0.0
     h, w = mask.shape
@@ -116,3 +116,17 @@ class Coverage:
       if 0 <= tr < n and 0 <= tc < n:
         img[tr, tc, 1] = 255
     return img
+
+
+def block_mean(window, array, n, block_m):
+  """Mean of a window raster over n x n blocks of block_m metres (float32).
+
+  Samples k x k points per block on a regular sub-grid, k = ceil(block_m /
+  res), so every raster pixel under a block is hit about equally.
+  """
+  k = max(1, int(np.ceil(block_m / window.res - 1e-6)))
+  sub = (np.arange(n * k) + 0.5) * (block_m / k)
+  idx = np.clip(np.floor((sub + window.margin_m) / window.res).astype(np.int64),
+                0, array.shape[0] - 1)
+  samples = array[np.ix_(idx, idx)].astype(np.float32)
+  return samples.reshape(n, k, n, k).mean((1, 3))

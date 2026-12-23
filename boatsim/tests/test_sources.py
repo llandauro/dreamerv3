@@ -75,7 +75,8 @@ def test_resolution_mismatch(tmp_path):
   _write_folder_map(tmp_path / 'coarse', 400, 0.125)
   folder = {'root': str(tmp_path), 'value_file': 'value.png',
             'splits': {'train': ['coarse'], 'eval': []}}
-  cfg = make_cfg(maps__source='folder', maps__folder=folder)
+  cfg = make_cfg(maps__source='folder', maps__folder=folder,
+                 maps__resolution_mismatch='error')
   with pytest.raises(ValueError, match='m_per_px'):
     make_source(cfg, 'train').load_map('coarse')
   cfg = make_cfg(maps__source='folder', maps__folder=folder,

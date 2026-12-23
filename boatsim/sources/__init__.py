@@ -10,13 +10,18 @@ the four things below can feed the simulator:
   m_per_px  float             metres per pixel
 
 Choose the source in env.yaml -> maps.source:
-  procedural    placeholder maps generated in memory (no data needed)
+  procedural    placeholder maps generated in memory (no data needed; settings
+                in boatsim/tests/procedural.yaml, merged by the tests)
   folder        processed map folders on disk, from any data pipeline
   module:Class  your own subclass of MapSource (see template.py)
 
 make_source() also applies the dataset-independent rules from env.yaml:
 a missing value layer (maps.missing_value) and a resolution that differs from
-the camera's (maps.resolution_mismatch).
+the camera's (maps.resolution_mismatch; default keep: the map keeps its own
+m_per_px and the camera resamples it, env plan §12.2 B).
+
+Optional fifth layer: depth (H, W) float metres, NaN = unknown (env plan
+§12.2 C).
 """
 
 import importlib
@@ -34,9 +39,10 @@ class MapSource:
     options   the source's own block of env.yaml (maps.<source>, or
               maps.custom for a module:Class source)
     split     'train' or 'eval'
-    m_per_px  the resolution the simulator needs (camera.footprint_m /
-              camera.size_px). Return maps at this resolution if you can;
-              otherwise maps.resolution_mismatch decides.
+    m_per_px  the camera's sample spacing (camera.footprint_m /
+              camera.size_px). With maps.resolution_mismatch: keep (default)
+              maps may have any resolution; the camera averages finer maps
+              and upsamples coarser ones. error / resample need this one.
     cfg       the whole config, read-only, for anything else
   """
 
@@ -113,11 +119,16 @@ class CheckedSource:
                      else np.zeros(world.mapped.shape, np.float32))
       world.meta['value_filled'] = method
     world.value = np.where(world.mapped, world.value, 0).astype(np.float32)
+    if world.depth is not None:
+      world.depth = np.where(world.depth > 0, world.depth,
+                             np.nan).astype(np.float32)
     world.meta.setdefault('name', name)
     return world
 
 
 def _fit_resolution(world, m_per_px, maps_cfg, name):
+  if maps_cfg.resolution_mismatch == 'keep':
+    return world
   rel = abs(world.m_per_px - m_per_px) / m_per_px
   if rel <= maps_cfg.resolution_tolerance:
     return world
@@ -125,7 +136,8 @@ def _fit_resolution(world, m_per_px, maps_cfg, name):
     raise ValueError(
         f'map {name!r} has m_per_px {world.m_per_px:.5g} but the camera needs '
         f'{m_per_px:.5g} (camera.footprint_m / camera.size_px). Rebuild the '
-        'maps for this camera, or set maps.resolution_mismatch: resample')
+        'maps for this camera, or set maps.resolution_mismatch: keep or '
+        'resample')
   scale = world.m_per_px / m_per_px
   h, w = world.mapped.shape
   size = (max(1, round(w * scale)), max(1, round(h * scale)))
@@ -136,15 +148,24 @@ def _fit_resolution(world, m_per_px, maps_cfg, name):
   if world.value is not None:
     value = np.array(Image.fromarray(world.value.astype(np.float32)).resize(
         size, Image.BILINEAR)).clip(0, 1)
+  depth = None
+  if world.depth is not None:   # nearest, so unknown (NaN) does not spread
+    depth = np.array(Image.fromarray(world.depth.astype(np.float32)).resize(
+        size, Image.NEAREST))
   meta = dict(world.meta, resampled_from_m_per_px=world.m_per_px)
-  return WorldMap(rgb, mapped, value, m_per_px, meta)
+  return WorldMap(rgb, mapped, value, m_per_px, meta, depth)
 
 
 def make_source(cfg, split):
   """The configured map source for a split, with the env.yaml rules applied."""
   name = cfg.maps.source
   cls = source_class(name)
-  options = cfg.maps.custom if ':' in name else cfg.maps.get(name, {})
+  options = cfg.maps.custom if ':' in name else cfg.maps.get(name)
+  if options is None:
+    hint = (' Its settings are in boatsim/tests/procedural.yaml: load_config('
+            "merge=['boatsim/tests/procedural.yaml'])" if name == 'procedural' else '')
+    raise ValueError(f'maps.source is {name!r} but env.yaml has no maps.{name} '
+                     f'block.{hint}')
   m_per_px = cfg.derived.camera_m_per_px
   source = cls(options, split, m_per_px, cfg)
   return CheckedSource(source, cfg.maps, m_per_px)

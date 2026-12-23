@@ -74,16 +74,26 @@ def _read(path):
     return _wrap(yaml.safe_load(f))
 
 
-def load_config(env_config=None, data_config=None, overrides=None):
+def load_config(env_config=None, data_config=None, overrides=None, merge=None):
   """Load env.yaml (and data.yaml if given), apply overrides, check, derive.
 
   env_config: path, or None for the repo's env.yaml.
   data_config: path, True for the repo's data.yaml, or None to skip it.
   overrides: {'section.key': value} into the merged config.
+  merge: list of YAML paths or dicts, deep-merged over env.yaml in order and
+    allowed to add keys (e.g. boatsim/tests/procedural.yaml, the placeholder
+    map settings). Overrides apply after them.
   """
   env_path = resolve_path(env_config) if env_config else DEFAULT_ENV_CONFIG
   cfg = _read(env_path)
   sources = {'env': str(env_path)}
+  for k, extra in enumerate(merge or []):
+    if isinstance(extra, dict):
+      _deep_merge(cfg, _wrap(extra))
+      sources[f'merge{k}'] = 'dict'
+    else:
+      _deep_merge(cfg, _read(resolve_path(extra)))
+      sources[f'merge{k}'] = str(resolve_path(extra))
   if data_config:
     data_path = (DEFAULT_DATA_CONFIG if data_config is True
                  else resolve_path(data_config))
@@ -105,6 +115,14 @@ def load_config(env_config=None, data_config=None, overrides=None):
   cfg['derived'] = derive(cfg)
   cfg['_sources'] = sources
   return cfg
+
+
+def _deep_merge(base, extra):
+  for key, value in extra.items():
+    if isinstance(value, dict) and isinstance(base.get(key), dict):
+      _deep_merge(base[key], value)
+    else:
+      base[key] = value
 
 
 def _whole(value, what):
@@ -130,19 +148,17 @@ def derive(cfg):
   d.cells_per_obs_px = _whole(
       obs_px_m / cov.cell_m,
       '(world.area_m / coverage.obs_size_px) / coverage.cell_m')
-  d.map_px_per_cell = _whole(
-      cov.cell_m / m_per_px,
-      'coverage.cell_m / (camera.footprint_m / camera.size_px)')
-  footprint_cells = _whole(cam.footprint_m / cov.cell_m,
-                           'camera.footprint_m / coverage.cell_m')
-  d.cells_per_footprint = footprint_cells ** 2
-  d.area_px = _whole(world.area_m / m_per_px,
-                     'world.area_m / (camera.footprint_m / camera.size_px)')
-  # Window raster margin: the fence plus half the footprint diagonal, so the
-  # camera never reads past the raster even at the fence.
-  margin_m = world.hard_boundary_m + cam.footprint_m * math.sqrt(2) / 2
-  d.margin_px = int(math.ceil(margin_m / m_per_px)) + 1
-  d.window_px = d.area_px + 2 * d.margin_px
+  # Largest footprint the camera can have: sizes the window margin and the
+  # pyramid (camera.footprint_mode: depth follows the water depth, env plan
+  # §12.2 A; fixed is always camera.footprint_m).
+  d.footprint_max_m = (max(cam.footprint_range_m) if cam.footprint_mode == 'depth'
+                       else cam.footprint_m)
+  d.camera_max_m_per_px = d.footprint_max_m / cam.size_px
+  # The window raster is built at each map's own m_per_px (env plan §12.2 B),
+  # so its size in pixels is per window: maps.window_geometry. Its margin is
+  # the fence plus half the largest footprint's diagonal, so the camera never
+  # reads past the raster even at the fence.
+  d.margin_m = world.hard_boundary_m + d.footprint_max_m * math.sqrt(2) / 2
   # Area seeable on one battery at full speed, as a fraction of the window.
   full_drain = cfg.battery.idle_drain + cfg.battery.speed_drain
   steps = (min(1.0 / full_drain, cfg.episode.max_steps) if full_drain > 0
@@ -154,7 +170,7 @@ def derive(cfg):
     warnings.warn(
         f'one battery can see {d.budget_area_frac:.0%} of the window, outside '
         f'battery.budget_warn_range {lo:.0%}-{hi:.0%} (battery.*, '
-        'dynamics.max_speed, camera.footprint_m, world.area_m)')
+        'dynamics.max_speed, camera.footprint_m, world.area_m)', stacklevel=2)
   return d
 
 
@@ -168,8 +184,17 @@ def check_config(cfg):
     raise ValueError('dynamics.max_speed must exceed dynamics.min_speed')
   if cfg.dynamics.min_speed < 0:
     raise ValueError('dynamics.min_speed must be >= 0 (no reverse)')
-  if cfg.camera.footprint_m >= cfg.world.area_m:
+  cam = cfg.camera
+  if cam.footprint_m >= cfg.world.area_m:
     raise ValueError('camera.footprint_m must be smaller than world.area_m')
+  if cam.footprint_mode not in ('depth', 'fixed'):
+    raise ValueError("camera.footprint_mode must be 'depth' or 'fixed'")
+  lo, hi = cam.footprint_range_m
+  if not 0 < lo < hi < cfg.world.area_m:
+    raise ValueError('camera.footprint_range_m must be [lo, hi] with '
+                     '0 < lo < hi < world.area_m')
+  if cam.footprint_per_height <= 0:
+    raise ValueError('camera.footprint_per_height must be positive')
   for key in ('dt_s', 'tau_speed_s', 'tau_brake_s', 'tau_turn_s'):
     if cfg.dynamics[key] <= 0:
       raise ValueError(f'dynamics.{key} must be positive')
@@ -179,5 +204,6 @@ def check_config(cfg):
     raise ValueError('world.start_margin_m leaves no room to start')
   if cfg.maps.missing_value not in ('uniform', 'zero', 'error'):
     raise ValueError("maps.missing_value must be 'uniform', 'zero' or 'error'")
-  if cfg.maps.resolution_mismatch not in ('error', 'resample'):
-    raise ValueError("maps.resolution_mismatch must be 'error' or 'resample'")
+  if cfg.maps.resolution_mismatch not in ('keep', 'error', 'resample'):
+    raise ValueError(
+        "maps.resolution_mismatch must be 'keep', 'error' or 'resample'")
