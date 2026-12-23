@@ -4,4 +4,35 @@ __pycache__/
 *.py[cod]
 *.egg-info
 MUJOCO_LOG.TXT
+
+# --- Local environments and editor state ---
 .venv
+.env
+.env.*
+.vscode/
+.idea/
+.ipynb_checkpoints/
+
+# --- Training outputs (keep logdirs under /var/tmp/landauro, never in the repo) ---
+logdir/
+logs/
+runs/
+wandb/
+checkpoints/
+*.ckpt
+*.pkl
+
+# --- Datasets, maps and media (live outside the repo; small evidence images in boatsim/docs/ stay tracked) ---
+boatsim_data/
+*.tif
+*.tiff
+*.npz
+*.npy
+*.h5
+*.parquet
+*.mp4
+*.mov
+*.avi
+*.zip
+*.tar
+*.tar.gz
