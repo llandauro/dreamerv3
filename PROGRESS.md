@@ -157,7 +157,8 @@ Scripts, tables and images in [boatsim/docs/data_checks/](boatsim/docs/data_chec
 - **Simulator switched to real maps** (22 Dec 2026, Lara): `maps.source: folder` is the default; the placeholder
   settings moved to `boatsim/tests/procedural.yaml` (tests merge it with `load_config(merge=[...])`).
   Rebuilt Trou d'Eau tiles (49, aligned 2 m north, min_mapped_frac 0.8): all hold a window; coral 65 % of the
-  window's mapped area (median), depth 0.96 m, footprint 0.65–0.97 m (median 0.81). Baselines on
+  window's mapped area (median; **not reproducible on the current tiles**, recomputed 23 Dec: 53 %, see the 23 Dec
+  Maps section), depth 0.96 m, footprint 0.65–0.97 m (median 0.81). Baselines on
   `eval/trou_deau`, 30 episodes: random −1.7, lawnmower 70.9 (value 34 %; 1 m lanes leave gaps). The camera
   upsamples on 90 % of steps (1.5 cm maps; going to 1 cm is Lara's call, raised by the data session). Training waits for the St-Leu tiles.
 
@@ -211,8 +212,10 @@ Everything needed for the report about this run. Run folder (local disk, not in 
   passes: no reef is in both.
 - All tiles at 1.5 cm/px, EPSG:32740. Checked through the simulator's own loader: 290/292
   St-Leu tiles give a 20 × 20 m survey window (the 2 misses are mostly unmapped 2025-06-17
-  tiles; `world.min_mapped_frac` 0.8). Per flight, coral (value > 0.5) is 18–96 % of the
-  mapped area (median 53 %), median depth 0.69–2.21 m (overall 1.06 m), camera footprint
+  tiles; `world.min_mapped_frac` 0.8). Coral share (value > 0.5) of a tile's mapped area:
+  median 53 % over the 290 usable tiles (per-flight medians range 18–96 %; median of the 11 flight medians
+  64 %). Recomputed 23 Dec on identical definitions for both sites: St-Leu 53 % per tile / 55 % per
+  20 m survey window; Trou d'Eau 53 % per tile / 53 % per window (medians; 5 random windows per tile), median depth 0.69–2.21 m (overall 1.06 m), camera footprint
   0.32–3.89 m. 20 tiles have no depth (those boat sessions recorded no echosounder data, per
   the data session); the camera uses the fixed 1 m footprint there.
   Per-tile table: `<run>/eval/stleu_tile_check.csv`.
