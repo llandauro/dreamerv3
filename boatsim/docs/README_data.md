@@ -3,10 +3,10 @@
 From the Seatizen boat and drone data to simulator maps, and how to choose what trains and what
 evaluates. Last updated 22 Dec 2026.
 
-> **Status.** The data pipeline (`boatsim.data.prepare`) is **planned, not built yet**
-> ([boat_data_pipeline_plan.md](boat_data_pipeline_plan.md), milestones D1–D6), and so is the
-> splits file reader in the simulator (env plan §12.2 L). Commands marked *(to build)* do not run
-> yet. Everything else in this file works today.
+> **Status (22 Dec 2026, night).** The data pipeline (`boatsim.data.prepare`) is built
+> ([boat_data_pipeline_plan.md](boat_data_pipeline_plan.md) §9); S1 has run over the whole Atlas
+> (41 of 85 drone flights eligible, `processed/seatizen/eligible.csv`) and the first flight is being
+> built. The splits file reader is built in the simulator (`boatsim/splits.py`, env plan §12.2 L).
 
 ## 1. The idea
 
@@ -55,7 +55,7 @@ Every number has a short comment saying where it comes from (`[data]`, `[estimat
    by position on the ground), and an unknown experiment name stops the run.
 4. Keep all `SYC-ALDABRA-*` sites in the same split, since they overlap on the ground.
 
-## 4. Building the maps *(to build)*
+## 4. Building the maps
 
 ```bash
 cd ~/dreamerv3
@@ -86,8 +86,9 @@ python dreamerv3/main.py --configs boat debug --logdir /var/tmp/landauro/logdir/
 python dreamerv3/main.py --configs boat size12m                              # real run (logdir from the boat block)
 ```
 
-*(to build, env plan §12.2 L)*: a `--splits <experiment>` option on these commands, to run another
-experiment without editing `active`.
+To run another experiment without editing `active`: `--splits NAME` on `play.py` and
+`baselines.py` (plus `--split eval/<set>` for one eval set), `--env.boat.splits NAME` for DreamerV3.
+Per-set eval scores need `--script train_eval`.
 
 ## 6. Checking the data yourself
 

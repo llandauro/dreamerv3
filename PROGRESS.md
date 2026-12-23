@@ -18,7 +18,7 @@ Details live in the plans; this file only tracks what is done and what is next.
 |---|---|
 | Simulator | Env plan milestones 0–5 done on placeholder (`procedural`) maps; committed `f4b97cb` |
 | DreamerV3 wiring | `--configs boat debug` smoke run works (400 steps) |
-| Data pipeline | Switched from AMP2026 to Seatizen Atlas; plan rewritten, data checks C1–C7 all done; **no pipeline code yet** |
+| Data pipeline | Built (`boatsim/data/`, uncommitted); S1 over the whole Atlas; first flight (Trou d'Eau) built and loaded by the simulator; St-Leu building |
 | First Dreamer run | Not started (env plan milestone 6) |
 
 ---
@@ -143,6 +143,35 @@ Scripts, tables and images in [boatsim/docs/data_checks/](boatsim/docs/data_chec
 - **C1 re-run on 274 human-labelled frames from 6 sites** (`check_c1_labels.py`): at 0.3 recall
   0.92, 4/45 no-coral frames counted. A sweep put 0.25–0.40 within noise; Lara kept 0.3.
 
+- **Simulator: env plan §12 built** (22 Dec 2026, not committed). Footprint = 0.86 × depth each step
+  (`camera.footprint_mode: depth`, `footprint_m` 1.0 as reference), maps at their own resolution
+  (`maps.resolution_mismatch: keep`), depth layer (`depth.png`), `rgb.jpg`, reward per m² of coral,
+  `unmapped_penalty: 0.0` (decided by Lara), `min_mapped_frac` 0.8, `max_turn_rate` 0.8,
+  placeholder maps at 1.5 cm/px with ~40 % coral and ~15 % unmapped, and the splits file
+  (`boatsim/splits.py`, eval sets logged separately with `--script train_eval`; small patch in
+  `embodied/run/train_eval.py` and `dreamerv3/main.py`). 67 tests pass; DreamerV3 debug runs
+  (`train` and `train_eval`) work. Baselines, 40 eval episodes on the new placeholders: random
+  return 1.4 (value 6 %, always exits), lawnmower 97.2 (value 64 %, battery), so coral reward now
+  clearly outweighs the costs (the earlier §9 finding came from the 4 % coral maps).
+
+- **Simulator switched to real maps** (22 Dec 2026, Lara): `maps.source: folder` is the default; the placeholder
+  settings moved to `boatsim/tests/procedural.yaml` (tests merge it with `load_config(merge=[...])`).
+  Rebuilt Trou d'Eau tiles (49, aligned 2 m north, min_mapped_frac 0.8): all hold a window; coral 65 % of the
+  window's mapped area (median), depth 0.96 m, footprint 0.65–0.97 m (median 0.81). Baselines on
+  `eval/trou_deau`, 30 episodes: random −1.7, lawnmower 70.9 (value 34 %; 1 m lanes leave gaps). The camera
+  upsamples on 90 % of steps (1.5 cm maps; going to 1 cm is Lara's call, raised by the data session). Training waits for the St-Leu tiles.
+
+### 22 Dec 2026, night: data pipeline built (uncommitted)
+- `boatsim/data/` (data plan §9): Zenodo client with cached API answers and resumable zip-member
+  fetch, S1–S9, `python -m boatsim.data.prepare`. Tiles are written with the simulator's own
+  `WorldMap.save` (depth.png, rgb.jpg, env plan §12.2 C, J) and kept only if `maps.try_window` finds a
+  window. Tests: `boatsim/tests/test_data_pipeline.py`. `.venv` gained rasterio, pandas 2.3, pyarrow 17.
+- **S1 over the whole Atlas:** 41 of 85 drone flights eligible, 792 windows of 20 m, 65 GB of
+  orthophotos (`processed/seatizen/eligible.csv`).
+- **First flight** `20231204_REU-TROU-DEAU_UAV-01_01`: 11 boat sessions, 87,760 frames, coral 54 %;
+  **drone and boat disagree by 2.0 m north** (all 11 sessions agree; C4 at St-Leu had found 0), so S6
+  applies the shift; 49 tiles of 50 m, depth median 0.95 m. Previews show coral value on coral heads.
+
 ---
 
 ## Next steps
@@ -160,7 +189,7 @@ Scripts, tables and images in [boatsim/docs/data_checks/](boatsim/docs/data_chec
 4. **Revisit the reward weights** after the placeholder maps get real coral density (env plan §12.2 I).
 5. **First Dreamer run** on procedural maps (env plan milestone 6): its learning curve should be
    clearly above random, then compare it with the lawnmower.
-6. **Build the Seatizen pipeline** (data plan milestones D1–D6), then switch `maps.source` to `folder`.
+6. **Finish the Seatizen maps**: St-Leu (running), then the other eligible flights with `--clean-raw` (≈ 8 h of downloads); D6 with the simulator session.
 7. Later: ablations (milestone 7) and replacing placeholders with measured values (milestone 8).
 8. **Maybe explore later: maps from boat-frame mosaics** instead of drone orthophotos (data plan
    §16.1). The Seatizen team now publishes OpenDroneMap mosaics built from the boat's own frames,

@@ -20,6 +20,8 @@ paths:
   # /var/tmp is not backed up: anything in it can be fetched or rebuilt again.
   processed_dir: /var/tmp/landauro/data/boatsim/processed   # finished maps and boat-footage outputs
   raw_dir: /var/tmp/landauro/data/boatsim/raw               # fetched raw files; prepare --clean-raw empties it
+  work_dir: /var/tmp/landauro/data/boatsim/work             # pipeline working files: frame tables (S2), outlines,
+                                                            # alignment, per-tile imaged masks (for --only-value)
 
 output:
   preview_px: 1024            # longest side of preview.jpg
@@ -27,8 +29,9 @@ output:
   preview_value_opacity: 0.55 # how strongly value is drawn over the image in the preview
   preview_unmapped_grey: 20   # grey level (0-255) for unmapped area in the preview
   rgb_format: jpg             # jpg | png for the map image [design]: jpg ~5x smaller at 1.5 cm/px;
-                              # keeps the local-disk maps small. Simulator support: env plan §12.2 J
+                              # keeps the local-disk maps small. Read and written by boatsim/world.py (env plan §12.2 J)
   rgb_jpeg_quality: 90
+  preview_track_rgb: [255, 255, 0]  # boat frame positions drawn on preview.jpg (S9)
 
 datasets:
 
@@ -41,6 +44,10 @@ datasets:
       min_interval_s: 1.0             # wait between API requests [design]; Zenodo once answered 403
       retries: 5
       backoff_s: 30.0                 # first retry wait, doubled each time
+      timeout_s: 120                  # per request (connect and each read)
+      chunk_mb: 8                     # read size while streaming an orthophoto
+      images_file: metadata_images.parquet                 # Atlas index: GPS + fix of every frame (S1 pairing)
+      predictions_file: metadata_multilabel_predictions.parquet  # Atlas 0/1 predictions (S1: drop Useless/Blurred)
       cache_dir: /var/tmp/landauro/data/boatsim/zenodo_cache   # API answers and the index (small)
 
     process:                          # S1: which drone flights become maps. This file does NOT say which
@@ -53,6 +60,13 @@ datasets:
       exclude: []                     # drone site codes or flight names to skip
     boat_platform: ASV
     drone_platform: UAV
+    boat_files:
+      metadata_zip: METADATA.zip      # per boat session: predictions_scores_gps.csv + metadata.csv (S2)
+    drone_files:
+      orthophoto:                     # where a drone flight's orthophoto sits, tried in order [data: check C5]
+        - {zip: PROCESSED_DATA_PHOTOGRAMMETRY.zip, member: odm_orthophoto/odm_orthophoto.tif}             # Reunion
+        - {zip: PROCESSED_DATA.zip, member: PHOTOGRAMMETRY/odm_orthophoto/odm_orthophoto.tif}             # Aldabra
+      outline_fetch_mb: [6, 24, 64]   # start of the orthophoto fetched for header + smallest overview [data: C5, ~6 MB]
     drone_flights:                    # which drone flights become maps
       mode: windows                   # windows: every flight whose orthophoto holds >= min_windows usable
                                       # survey windows | list: only the names below
@@ -61,6 +75,7 @@ datasets:
       min_windows: 3                  # windows of world.area_m (env.yaml), non-overlapping [design]
       window_labelled_frac: 0.8       # labelled share a window needs to count [design, env plan §12.2 F]
       list: []                        # e.g. [20231204_REU-TROU-DEAU_UAV-01_01]
+      grid_m: 0.5                     # grid for counting labelled windows in S1 [design, as data_checks/check_pairs.py]
 
     labels:                           # S2: which boat frames are used
       allowed_fix: [1, 2]             # GPS fix quality: 1 fixed, 2 float, 5 single [design]
@@ -87,12 +102,22 @@ datasets:
                                       #   above the RAR07 geoid, not a depth [data: check C6]
       splat_sigma_m: 1.0              # spread of one frame's depth [estimate]; known area = value's
       raster_merge: median            # source raster only: where several sessions' rasters overlap
+      valid_m: [0.1, 40.0]            # depths outside this are treated as unknown [design]; sites 0.2-5.3 m p10-p90
 
     align:                            # S6: drone vs boat shift
       search_m: 10.0                  # try shifts up to this far in each direction
       step_m: 0.25
       min_peak_ratio: 1.5             # best shift must beat the second-best peak by this factor
       max_shift_m: 5.0                # larger shifts are not applied; the map is flagged
+      grid_m: 0.1                     # resolution of the drone image used for the search [design]
+      background_m: 5.0               # local background = median over this [data: check C4 method]
+      background_grid_m: 0.5          # grid the median is taken on (speed) [design]
+      blur_m: 0.7                     # Gaussian sigma of the difference map [data: check C4 method]
+      peak_exclusion_m: 1.5           # second peak = highest other local maximum farther than this
+                                      # from the best [design]; C4: r 0.48 at 0, ~0.1 at 1.5 m [data: C4]
+      min_frames: 200                 # fewer usable frames: no alignment, flight flagged [design]
+      max_frames: 5000                # random subset used for the search (speed) [design]
+      seed: 0
 
     value:                            # S7: what counts as coral (plan section 7)
       # A frame's coral score = combine (below) of its weighted class scores. With use: label,
@@ -128,6 +153,8 @@ datasets:
                                       # frames: would pay for rubble. Every class not listed has weight 0
       splat_sigma_m: 0.5              # spread of one frame's value [estimate]: a frame sees ~1-2 m
       max_gap_m: 1.5                  # farther than this from a kept frame = no label
+      grid_m: 0.05                    # grid the spreading runs on, then interpolated to m_per_px [design]:
+                                      # 10x finer than splat_sigma_m
       unknown_as: unmapped            # unmapped: cut from mask | zero: keep the picture, value 0
                                       # [design] decided by Lara 22 Dec 2026: unlabelled coral that
                                       # never pays would confuse the agent (data plan §7)
@@ -138,9 +165,10 @@ datasets:
                                       # 20 m window, 80 m for 40 m. Window decided 20 m (Lara, 22 Dec 2026, env plan §12.2 E).
                                       # 50 m at 1.5 cm/px = 3,333 px, about 80 MB loaded
       overlap_m: 25.0
-      check_tries: 200                # keep a tile only if this many random windows include one the
-                                      # simulator accepts (world.area_m, world.min_mapped_frac from
-                                      # env.yaml; same search as boatsim/maps.py) [design]
+      check_tries: 200                # random windows of the quick pre-check on the coarse labelled area
+                                      # [design]; the final keep/drop is the simulator's own reset search
+                                      # (boatsim.maps.try_window: world.area_m, min_mapped_frac, window_tries)
+      check_seed: 0
 
     qc:                               # S9: a map is flagged when a check fails
       min_frames_per_session: 100
