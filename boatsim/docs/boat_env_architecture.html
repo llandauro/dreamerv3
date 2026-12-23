@@ -54,7 +54,7 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <p class="lede">A new <code>boatsim</code> package simulates a survey boat over seafloor maps. The maps come from a pluggable map source, so no dataset is built in: placeholder maps generated in memory for now, map folders from any pipeline, or a small class for a new dataset. DreamerV3 needs one new suite entry, an eval-split hook and a config block. Built and tested on placeholder maps, 22 Dec 2026. Every setting comes from <code>env.yaml</code>. The hidden value layer drives the reward, and the agent never observes it.</p>
 <ul class="figs">
 <li><b>40 × 40 m</b><span>survey window per episode</span></li>
-<li><b>4 m</b><span>simulated camera footprint, 64 px (a chosen value; the real boat's is unmeasured, roughly 2 × depth)</span></li>
+<li><b>4 m</b><span>camera footprint today, 64 px. Planned: follows the depth under the boat, ≈ 0.4–2 m at the Seatizen sites (env plan §12)</span></li>
 <li><b>1 s</b><span>time step, ≤ 1.5 m/s</span></li>
 <li><b>≈ 75 %</b><span>of the window seeable on one battery</span></li>
 </ul>
@@ -184,9 +184,21 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <li><b>Camera</b> crops 64 × 64 px (4 × 4 m) under the boat, rotated so image-up is boat-forward.</li>
 <li><b>Coverage</b> marks the 0.125 m cells in the footprint and reports which are new.</li>
 <li><b>Reward</b> sums the hidden value of the newly seen cells (m² of coral seen) and subtracts energy and out-of-area penalties.</li>
-<li><b>Sensors</b> add GPS noise (σ 0.7 m, from the boat's GNSS log) and compass noise, and drain the battery faster at high speed.</li>
+<li><b>Sensors</b> add GPS noise (σ 0.01 m, the Seatizen boat's corrected GPS) and compass noise, and drain the battery faster at high speed.</li>
 <li><b>BoatEnv</b> ends the episode on an empty battery or at the hard boundary (<code>is_terminal</code>), or on the step limit (time-out only). With <code>boundary_mode: clamp</code> the boundary holds the boat like a wall instead of ending the episode.</li>
 </ol>
+
+<h2>Planned for real Seatizen maps (env plan §12, not built yet)</h2>
+<p>Measured from 177 Seatizen boat sessions on 22 Dec 2026 and agreed with Lara. A new simulator session builds these; one choice, the window size, is still open.</p>
+<ul>
+<li><b>Camera follows depth:</b> each step the footprint is 0.86 × the depth under the boat (measured, data check C7; St-Leu median ≈ 1.03 m), still 64 × 64 px. Fixed 4 m stays as an option.</li>
+<li><b>Maps keep their own resolution</b> (1.5 cm/px for Seatizen) and carry a depth layer; the camera resamples them.</li>
+<li><b>Reward per m²</b> of new coral, so it does not depend on the footprint size.</li>
+<li><b>Survey window:</b> 20 m with today's battery (proposed) or 40 m with a 4× battery. A ≈ 1 m camera sees only 18 % of a 40 m window on today's battery.</li>
+<li><b>Unlabelled seafloor stays out</b> of the maps; windows must be ≥ 80 % labelled.</li>
+<li><b>Values from the data:</b> max turn rate 0.8 rad/s; max speed 1.5 m/s confirmed; GPS noise is already 0.01 m in env.yaml (the boat's corrected GPS).</li>
+<li><b>Placeholder maps</b> get 30–50 % coral (real sites 24–55 %, today's placeholders 2–7 %) and a depth field.</li>
+</ul>
 
 <h2>Where each observation goes inside DreamerV3</h2>
 <p>The encoder concatenates every 3-D <code>uint8</code> key along channels, so the coverage map must match the camera's 64 × 64 size. Vectors go to the MLP, and <code>log/</code> keys never reach the agent.</p>

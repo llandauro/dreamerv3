@@ -1,0 +1,10 @@
+pairs used 78 (20231110_REU-ST-LEU_ASV-1_04 45, 20231018_REU-ST-LEU_ASV-1_01 33); depth d = -GPSAltitude 0.40-4.40 m
+focal length in air f = 2181 px at 3840 wide (bootstrap 5-95%: 1886-2517) -> FOV in air 82.7 x 52.7 deg; non-rigidity 0.0091 with refraction vs 0.0125 without
+underwater FOV edge to edge 59.1 x 38.7 deg
+H/d (short side, along track) median 0.859 (bootstrap 5-95% 0.793-0.901), IQR 0.713-0.991
+W/d (long side, across track) median 1.388, IQR 1.152-1.601; centre-only paraxial W/d median 1.538
+fit H = 0.894 d + -0.078 m  (5-95%: k 0.716-1.024, b -0.275-0.180; 71 pairs, resid sd 0.343 m) -> offset b/k = -0.087 m
+fit W = 1.444 d + -0.126 m  (5-95%: k 1.157-1.653, b -0.444-0.290)
+per session H/d median: 20231018_REU-ST-LEU_ASV-1_01 0.826 (n 33, d med 1.20), 20231110_REU-ST-LEU_ASV-1_04 0.907 (n 45, d med 2.12)
+camera motion direction in the image (0 = right, 90 = up): circular mean -87.4 deg, resultant length 0.11, circular sd 119.8 deg
+between-frame rotation median |3.91| deg; scale median 1.0014

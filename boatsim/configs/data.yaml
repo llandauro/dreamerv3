@@ -1,133 +1,154 @@
 # BoatSim data processing hyperparameters.
 #
-# Every number the map-building pipeline and the boat-footage pipeline use is
-# here; the code has none of its own. To experiment: copy this file, edit the
+# Every number the map-building pipeline uses is here; the code has none of its
+# own. Active dataset: Seatizen Atlas (the earlier AMP2026 settings were
+# removed on 22 Dec 2026). To experiment: copy this file, edit the
 # copy, and run
 #   .venv/bin/python -m boatsim.data.prepare --data-config path/to/my_data.yaml
-# Environment settings live in env.yaml.
+# Environment settings live in env.yaml. prepare also reads env.yaml (--env-config)
+# for the survey window keys (world.area_m, min_mapped_frac, hard_boundary_m) used to size
+# and check tiles. The map resolution is set here (projection.m_per_px), no longer derived
+# from the camera (22 Dec 2026, env plan §12.2 B).
 #
 # Units: metres, seconds, radians unless the key says otherwise (_deg, _px, ...).
+#
+# Source tags, as in env.yaml: [data: ...] measured from the dataset (check or plan section
+# named), [estimate] not checked against data, [design] a choice about the task or the code.
 
 paths:
   processed_dir: ~/landauro/boatsim_data/processed   # finished maps and boat-footage outputs
-  raw_dir: /tmp/boatsim_raw                          # only used when access: download
+  raw_dir: /tmp/boatsim_raw                          # fetched raw files (local disk); prepare --clean-raw empties it
 
 output:
   preview_px: 1024            # longest side of preview.jpg
   preview_jpeg_quality: 85
   preview_value_opacity: 0.55 # how strongly value is drawn over the image in the preview
   preview_unmapped_grey: 20   # grey level (0-255) for unmapped area in the preview
+  rgb_format: jpg             # jpg | png for the map image [design]: jpg ~5x smaller at 1.5 cm/px;
+                              # the home disk has ~8 GB free. Simulator support: env plan §12.2 J
+  rgb_jpeg_quality: 90
 
 datasets:
 
-  amp2026:
-    hf_repo: edwinmeriaux/AMP2026
-    hf_revision: main
-    video_dir: "Mapping/Single-Drone/Video Data"
-    access: stream            # stream: decode from the URL, store nothing | download: save to raw_dir first
+  seatizen:                         # Seatizen Atlas (Ifremer), CC BY 4.0. Plan: docs/boat_data_pipeline_plan.md
+    zenodo:
+      api: https://zenodo.org/api/records
+      index_record: 18211765          # Atlas record v1.2.6 (Jan 2026) holding session_doi.csv
+      index_file: session_doi.csv
+      user_agent: boatsim-data/0.1    # Zenodo refuses requests without one
+      min_interval_s: 1.0             # wait between API requests [design]; Zenodo once answered 403
+      retries: 5
+      backoff_s: 30.0                 # first retry wait, doubled each time
+      cache_dir: ~/landauro/boatsim_data/zenodo_cache   # API answers and the index (small)
 
-    flights:                  # grouped by reef area (GPS clusters)
-      area_1:                 # ~13.1956 N, -59.6422 E
-        - DJI_20260126161526_0184_D
-        - DJI_20260126161905_0186_D
-        - DJI_20260127162052_0199_D
-      area_2:                 # ~13.1925 N, -59.6414 E
-        - DJI_20260126102642_0130_D
-        - DJI_20260126102900_0131_D
-        - DJI_20260126134919_0133_D
-        - DJI_20260126135127_0135_D
-        - DJI_20260126135231_0136_D
-        - DJI_20260126151223_0183_D
-        - DJI_20260127161804_0197_D
-      area_3:                 # ~13.1912 N, -59.6414 E
-        - DJI_20260127151454_0191_D
-        - DJI_20260127151607_0192_D
-        - DJI_20260127151747_0194_D
-        - DJI_20260127151830_0195_D
-        - DJI_20260127161547_0196_D
-    splits:                   # by area, never by flight
-      train: [area_2, area_3]
-      eval: [area_1]
+    sites:                            # site code in session names -> role
+      REU-ST-LEU: train
+      REU-TROU-DEAU: eval
+      # more training sites, add when wanted: REU-HERMITAGE, REU-TESSIER, REU-LA-SALINE
+    splits:                           # by site, never by flight or session
+      train: [REU-ST-LEU]
+      eval: [REU-TROU-DEAU]
+    boat_platform: ASV
+    drone_platform: UAV
+    drone_flights:                    # which drone flights become maps
+      mode: windows                   # windows: every flight whose orthophoto holds >= min_windows usable
+                                      # survey windows | list: only the names below
+                                      # [data: check C5] decided by Lara 22 Dec 2026; replaces "share of
+                                      # boat frames >= 25 %", which dropped St-Leu's southern reef
+      min_windows: 3                  # windows of world.area_m (env.yaml), non-overlapping [design]
+      window_labelled_frac: 0.8       # labelled share a window needs to count [design, env plan §12.2 F]
+      list: []                        # e.g. [20231204_REU-TROU-DEAU_UAV-01_01]
 
-    processing:
-      frame_interval_s: 0.5         # stage 1: one frame every this many seconds
-      altitude_tolerance_m: 2.0     # stage 1: drop frames this far from the flight's median altitude
-      min_altitude_m: 10.0          # stage 1: drop frames below this altitude
-      camera_hfov_deg: 73.7         # stage 2: prior ground scale from altitude (sizing + sanity check)
-      store_scale_margin: 1.25      # stage 2: keep colour frames this much sharper than the prior needs
-      register_width_px: 768        # stage 2/3: grey frames shrunk to this width for matching
-      highpass_px: 12               # stage 3: remove brightness changes broader than this
-      min_match_peak: 0.03          # stage 3: weaker matches are untrusted
-      max_step_frac: 0.35           # stage 3: larger jumps (fraction of frame width) are untrusted
-      min_gps_step_m: 0.3           # stage 4: shorter GPS steps are not used for the fit
-      heading_smoothing_sigma_s: 3.0  # stage 4: Gaussian smoothing of the heading estimate over time
-      fusion:
-        image_step_sigma_m: 0.05    # stage 5: trust in each image-measured step
-        gps_sigma_m: 2.0            # stage 5: trust in each GPS fix
-      mosaic_m_per_px: 0.0625       # stage 6: map resolution (equal to the simulator camera's)
-      frame_border_frac: 0.04       # stage 6: ignore this fraction of each frame edge
-      blend: center_weighted        # stage 6: center_weighted | last
-      max_canvas_px: 10000          # stage 6: refuse maps larger than this on either side
+    labels:                           # S2: which boat frames are used
+      allowed_fix: [1, 2]             # GPS fix quality: 1 fixed, 2 float, 5 single [design]
+      max_gps_sigma_m: 0.10           # receiver sigma per axis (GPSsde, GPSsdn) [design]
+      max_useless_score: 0.5          # drop frames the model scores as Useless or Blurred above this
+      max_days_from_flight: null      # null = use boat sessions from any date [design]
 
-    qc:                             # stage 8: a map is flagged when any check fails
-      min_trusted_step_frac: 0.6
-      max_scale_error_frac: 0.2     # fitted scale vs altitude prior
-      max_heading_spread_deg: 15.0
-      max_track_rms_m: 3.0          # fused track vs GPS
-      min_mapped_area_m2: 1600.0    # at least one survey window (40 m x 40 m)
+    projection:                       # S5
+      crs: EPSG:32740                 # UTM zone 40 S (Reunion); every map is north up in this frame
+      m_per_px: 0.015                 # map resolution [design]: the orthophoto checked is 1.4 cm/px
+                                      # [data: check C3]; 64 camera px x 1.5 cm = 0.96 m, about
+                                      # St-Leu's median footprint [estimate: env plan §12.1]
+      ortho_resampling: average       # orthophoto -> m_per_px
+      max_native_ratio: 1.5           # flag a flight whose orthophoto is coarser than this x m_per_px [design]
 
-    value:
-      method: reef_color            # uniform | reef_color | file
-      reef_color:                   # rough proxy: reef = darker / browner than sand channels
-        blur_m: 0.5
-        min_redness: 0.30           # r / (r + g + b) at or above this counts as reef ...
-        max_brightness: 0.55        # ... or brightness (mean rgb, 0-1) at or below this
-        open_m: 0.5                 # remove specks smaller than this
-      file:
-        name: value.png             # hand-made 8-bit PNG next to rgb.png, 255 = worth 1.0
-      foam:                         # foam and sun glint get value 0 with every method
-        min_brightness: 0.80
-        max_saturation: 0.18
+    depth:                            # S3: water depth, sets the simulator's camera footprint
+      source: frames                  # frames: raw echosounder depth stored with each frame (GPSAltitude,
+                                      #   m below the boat) [data: check C6], what the camera had
+                                      # raster: session bathy raster = Depth_corr, seafloor elevation
+                                      #   above the RAR07 geoid, not a depth [data: check C6]
+      splat_sigma_m: 1.0              # spread of one frame's depth [estimate]; known area = value's
+      raster_merge: median            # source raster only: where several sessions' rasters overlap
 
-  amp2026_boat:                     # the boat's own camera (plan section 13); not used for maps
-    hf_repo: edwinmeriaux/AMP2026
-    hf_revision: main
-    access: stream
-    videos_dir: "Mapping/Drone-Surface Vehicle/Surface Vehicle/Video Data"
-    videos: [DJI_20260127115238_0003_D, DJI_20260127150137_0004_D]
-    telemetry:
-      gnss: "Mapping/Drone-Surface Vehicle/Surface Vehicle/Telemetry Data/Boat_GNSS_Data.xlsx"
-      imu: "Mapping/Drone-Surface Vehicle/Surface Vehicle/Telemetry Data/Boat_IMU_data.xlsx"
-    frames:
-      rate_hz: 1.0                  # B2: frames sampled per second
-      width_px: 640
+    align:                            # S6: drone vs boat shift
+      search_m: 10.0                  # try shifts up to this far in each direction
+      step_m: 0.25
+      min_peak_ratio: 1.5             # best shift must beat the second-best peak by this factor
+      max_shift_m: 5.0                # larger shifts are not applied; the map is flagged
+
+    value:                            # S7: what counts as coral (plan section 7)
+      # A frame's coral score = combine (below) of its weighted class scores. With use: label,
+      # the frame is worth 1 if that score >= label_threshold, else 0.
+      use: label                      # label: 0/1 at label_threshold | score: raw model probability
+                                      # [data: check C1, data plan §2b] raw scores give frames without
+                                      # coral 0.1-0.3 (median 0.11, max 0.36), so the agent would be
+                                      # paid for sand; a 0/1 label avoids that
+      label_threshold: 0.3            # [data: check C1] on 165 human-labelled boat frames (St-Leu,
+                                      # Trou d'Eau): recall 0.90 (133/147 coral frames found), 2/18
+                                      # non-coral frames wrongly counted. At 0.5: recall 0.73, 0/18;
+                                      # at 0.2: recall 0.95, 8/18. Only 2 sessions and 18 non-coral
+                                      # frames -> re-check with more labels (C1 limits)
+      combine: max                    # max | sum (clipped at 1)
+      classes:                        # class name in predictions_scores_gps.csv: weight
+        Acropore_branched: 1.0
+        Acropore_digitised: 1.0
+        Acropore_sub_massive: 1.0
+        Acropore_tabular: 1.0
+        No_acropore_encrusting: 1.0
+        No_acropore_foliaceous: 1.0
+        No_acropore_massive: 1.0
+        No_acropore_solitary: 1.0
+        No_acropore_sub_massive: 1.0
+        Millepore: 1.0
+        Living_coral: 1.0
+        Dead_coral: 0.0
+        Bleached_coral: 0.0           # every class not listed has weight 0
+      splat_sigma_m: 0.5              # spread of one frame's value [estimate]: a frame sees ~1-2 m
+      max_gap_m: 1.5                  # farther than this from a kept frame = no label
+      unknown_as: unmapped            # unmapped: cut from mask | zero: keep the picture, value 0
+                                      # [design] decided by Lara 22 Dec 2026: unlabelled coral that
+                                      # never pays would confuse the agent (data plan §7)
+
+    tiles:                            # S8
+      size_m: 50.0                    # side of one map tile [design]. Must be >= (world.area_m +
+                                      # 2 * hard_boundary_m + largest footprint) * sqrt(2): 50 m for a
+                                      # 20 m window, 80 m for 40 m (window size open: env plan §12.2 E).
+                                      # 50 m at 1.5 cm/px = 3,333 px, about 80 MB loaded
+      overlap_m: 25.0
+      check_tries: 200                # keep a tile only if this many random windows include one the
+                                      # simulator accepts (world.area_m, world.min_mapped_frac from
+                                      # env.yaml; same search as boatsim/maps.py) [design]
+
+    qc:                               # S9: a map is flagged when a check fails
+      min_frames_per_session: 100
+      max_align_shift_m: 5.0
+      min_coral_share: 0.01           # coral share of the labelled area; lower is suspicious
+
+    boat_frames:                      # plan section 13: realism set and paired views
+      per_condition: 50               # frames per condition (clear/turbid x sand/reef)
+      width_px: 960                   # stored size
       jpeg_quality: 90
-    flags:                          # B2: per-frame quality flags
-      turbid_max_contrast: 0.08     # std of grey level (0-1) below this = turbid
-      blurred_max_sharpness: 0.002  # variance of the image Laplacian below this = blurred
-      land_min_brightness: 0.65     # bright, low-saturation frames = out of water / on land
-      land_max_saturation: 0.12
-    sync:                           # B3: clock offset search
-      search_range_s: [-21600, 21600]   # +-6 h: camera clocks disagree by hours
-      coarse_step_s: 5.0
-      fine_step_s: 0.1
-      speed_smoothing_s: 2.0        # smooth both speed curves before comparing
-      min_peak_ratio: 1.5           # best match must beat the second-best by this factor
-      max_method_disagreement_s: 2.0  # motion vs shore-event offsets
-    pairs:                          # B6: paired real / simulated views
-      map: DJI_20260127151830_0195_D
-      depth_search_m: [0.5, 12.0]
-      depth_steps: 48
-      heading_search_deg: 15.0
-    qc:
-      min_frames_per_condition: 50  # B5: realism set must have this many per condition
+      pairs:
+        footprint_search_m: [0.5, 4.0]
+        steps: 36
+        heading_search_deg: 20.0
 
   synthetic:
     maps: {train: 64, eval: 8}
     seed: 0                         # train maps use seeds seed..seed+N-1
     eval_seed_offset: 100000        # eval maps use seeds from here, never overlapping train
-    size_m: 96.0
-    m_per_px: 0.0625
+    size_m: 96.0                    # resolution derived from env.yaml camera, as for real maps
     sand_rgb: [194, 178, 140]
     water_tint_rgb: [40, 150, 160]
     water_tint: 0.35

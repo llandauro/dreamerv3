@@ -18,6 +18,10 @@ built (§9).** Lara asked for the simulator to go ahead while she changes datase
 behind a placeholder interface. Physical values that should come from the data are still
 placeholders (§1c).
 
+**Next (agreed 22 Dec 2026, not built): §12, changes for real Seatizen maps.** The camera footprint
+follows the depth under the boat, maps carry a depth layer, the reward is per m², and the
+placeholder maps get closer to the real sites. One choice is open: the survey window size (§12.2 E).
+
 Architecture diagram:
 - Online page: https://claude.ai/artifact/3Ax12yP6XjChkGUJxjciD9 (private to you until you share it)
 - Local copy: [boat_env_architecture.html](boat_env_architecture.html) in this folder (open it in a browser)
@@ -48,7 +52,9 @@ The data pipeline's diagram is at https://claude.ai/artifact/Dw871mSh4Cd6iUbrFF5
 | Reverse | No reverse. Action −1 = zero thrust, so the boat slows to a stop and can stay stopped; how fast it slows is `dynamics.tau_brake_s` | A survey boat does not back up over the reef, but it must be able to stop |
 | jax version | Keep the venv's 0.4.30 (`requirements.txt` pins 0.4.33) unless something breaks | Agreed 22 Dec 2026 |
 | GPS noise | Independent noise each step in the first version | Agreed 22 Dec 2026; a slowly drifting error is added only if the log's scatter shows it is needed (§10) |
-| Footprint | Fixed 4 m for now; replaced by a value from measured depth once the data is analysed (§1c, §11) | Agreed 22 Dec 2026 |
+| Footprint | Follows the water depth under the boat each step, 0.86 × depth (§12.2 A; measured by data check C7); fixed 4 m stays as an option | Lara, 22 Dec 2026: match the real camera as closely as the data allows; 0.86 (measured) replaced the estimate 0.78 the same night. Replaces the earlier fixed 4 m. To build |
+| Unlabelled seafloor | Left out of the maps (unmapped), as now; windows must be mostly labelled (§12.2 F) | Lara, 22 Dec 2026: coral-looking seafloor that never pays would confuse the agent |
+| GPS noise level | 0.01 m per axis: the corrected (PPK) GPS of the Seatizen boat (§12.2 H) | Lara, 22 Dec 2026: model the actual corrected-GPS boat, replacing 0.7 m |
 | Hard boundary | `world.boundary_mode`: `terminate` (default) or `clamp` (option) | Decided 22 Dec 2026. Both are cheap to build; the difference is in §5 Battery and episode end |
 
 ## 1b. Hyperparameter files
@@ -73,8 +79,8 @@ Rules:
 
   | Tag | Meaning |
   |---|---|
-  | `[data: ...]` | Computed from the AMP2026 dataset files (the data plan section is named) |
-  | `[paper: ...]` | Stated in the AMP2026 paper, arXiv 2603.04225 (section named) |
+  | `[data: ...]` | Measured from the Seatizen data (data plan check or §12.1 named). Older AMP2026 values are being retagged (§12.2 K) |
+  | `[paper: ...]` | Stated in a paper (named) |
   | `[handoff: ...]` | From `lara-notes/dreamer_boat_sim_handoff.md` |
   | `[estimate]` | Claude's estimate, not checked against data |
   | `[design]` | A choice about the task or the code, not a physical value |
@@ -103,6 +109,10 @@ Checks in `config.py` (a run stops with a message naming the keys involved):
 
 ## 1c. Placeholders waiting for data
 
+**Superseded in part by §12 (22 Dec 2026):** Seatizen measurements now exist for the footprint,
+speed, turn rate, depth and GPS; §12.1 has the numbers and §12.2 the new values. The table below
+is the state before that, kept until §12 is built.
+
 The simulator can be built and trained on synthetic maps with the values below. Each is a
 placeholder until the data analysis gives a measured value. Values not listed here are `[design]`
 choices (time step, battery, reward weights, episode length, coverage and render settings) and do
@@ -117,7 +127,7 @@ not come from data.
 | `dynamics.tau_speed_s`, `tau_turn_s` | 2 s | [estimate]; [handoff] only says "slight lag" | Speed and turn changes in the GNSS/IMU logs (needs the commands, if logged) |
 | `dynamics.tau_brake_s` | 2 s | [estimate], same as `tau_speed_s` until measured | Fastest speed drops in `Boat_GNSS_Data.xlsx` (speed alone is enough, no commands needed) |
 | `dynamics.current_max`, `current_noise` | 0.1, 0.02 m/s | [estimate]; the paper gives no current data | GNSS drift while the boat idles, if any |
-| `sensors.gps_noise_m` | 0.7 m | [data: `Boat_GNSS_Data.xlsx`, data plan §13.1] receiver-reported horizontal σ per axis, median 0.71 m (p10 0.59, p90 0.80) over 43,072 fixes; plain GPS fix, no RTK. The paper states no accuracy | Already from data; it is the receiver's own estimate, so check against the scatter along straight runs |
+| `sensors.gps_noise_m` | 0.7 m (now 0.01 m, §12.2 H) | [data: `Boat_GNSS_Data.xlsx`, data plan §13.1] receiver-reported horizontal σ per axis, median 0.71 m (p10 0.59, p90 0.80) over 43,072 fixes; plain GPS fix, no RTK. The paper states no accuracy | Already from data; it is the receiver's own estimate, so check against the scatter along straight runs |
 | `sensors.heading_noise_rad`, `speed_noise`, `turn_noise` | 0.03 rad, 0.05 m/s, 0.02 rad/s | [estimate] | GNSS/IMU logs |
 | `world.area_m` | 40 m | [design], sized to fit inside most flights (41–333 × 18–199 m) [data: data plan §2] | Mapped area of each built map (`meta.yaml`) |
 | `world.min_mapped_frac` | 0.5 | [estimate] | Shape of each built map's mask |
@@ -202,7 +212,7 @@ any task with two image observations (ours has `image` and `coverage`); the loop
 ### World
 | Item | Default | Notes |
 |---|---|---|
-| Survey window (`world.area_m`) | 40 m × 40 m, cut from a processed map | Fits inside most AMP2026 flight maps; grow later (§1c) |
+| Survey window (`world.area_m`) | 40 m × 40 m, cut from a processed map | To be chosen for the real footprint: 20 m proposed (§12.2 E) |
 | Window must be mapped (`world.min_mapped_frac`) | ≥ 50 % | Unmapped parts count as outside the area. Placeholder (§1c) |
 | Random rotation (`world.random_rotation`) | on | Policy cannot memorise compass directions |
 | Map resolution | Derived: `camera.footprint_m / camera.size_px` = 0.0625 m/px (§1b) | 64 px camera = 4 m, as in handoff. Not set in any file |
@@ -228,7 +238,7 @@ plain coverage, `zero`, or `error`); a map at another resolution is refused or r
 - At reset: pick a map from the split at random, then a window of `world.area_m` at a random
   position and (if `world.random_rotation`) a random angle, with at least `world.min_mapped_frac`
   mapped seafloor. Up to `world.window_tries` tries, then another map.
-- Keep at most `world.map_cache_size` maps in memory per environment process (AMP2026 maps are
+- Keep at most `world.map_cache_size` maps in memory per environment process (real map tiles are
   tens of MB each, and DreamerV3 runs several env processes).
 - The window is resampled once per reset into a window-aligned raster at the camera resolution
   (area plus a margin that covers the fence and the footprint), so each step reads plain arrays.
@@ -282,7 +292,7 @@ implements the same interface.
 |---|---|---|---|
 | `image` | 64×64×3 uint8 | Camera crop, body frame | CNN |
 | `coverage` | 64×64×3 uint8 | ch0 seen mask, ch1 boat position + heading tick, ch2 survey-area mask | CNN (stacked with `image`) |
-| `gps` | (2,) float32 | Noisy position, normalised to [−1, 1] over the window, σ = `sensors.gps_noise_m` (0.7 m per axis, from the boat's GNSS log, §1c) | MLP |
+| `gps` | (2,) float32 | Noisy position, normalised to [−1, 1] over the window, σ = `sensors.gps_noise_m` (0.01 m per axis, the corrected-GPS boat, §12.2 H) | MLP |
 | `heading` | (2,) float32 | sin, cos of noisy compass heading (`sensors.heading_noise_rad`) | MLP |
 | `velocity` | (2,) float32 | Measured speed, turn rate, normalised (`sensors.speed_noise`, `turn_noise`) | MLP |
 | `battery` | (1,) float32 | Fraction remaining | MLP |
@@ -318,9 +328,9 @@ r = area_weight    * Σ value(new cells) / cells_per_footprint       m² of cora
 | `outside_penalty` | 0.1 per step | Discourages leaving |
 | `exit_penalty` | 5 | One-off, with termination; unused with `boundary_mode: clamp` |
 
-"Coral" means whatever the map's value layer marks as valuable (0 to 1 per pixel). AMP2026 has no
-coral labels, so for real maps the data pipeline makes this layer (data plan §6; which method is
-open question 1 in §10). Synthetic maps come with an exact value layer.
+"Coral" means whatever the map's value layer marks as valuable (0 to 1 per pixel). For Seatizen maps
+the data pipeline makes this layer from the boat's coral labels (data plan §7: a frame counts as
+coral at model score ≥ 0.3). Synthetic maps come with an exact value layer.
 
 The value layer is never in the observation. Dreamer learns to predict `r` from images.
 
@@ -426,6 +436,7 @@ on a limited battery when value is clustered.**
 | 6 | First Dreamer run | Learning curve clearly above random; compare with lawnmower on value found |
 | 7 | Ablations | Without `coverage` obs; without GPS; egocentric vs global coverage |
 | 8 | Replace placeholders (§1c) after the data analysis | Every `[estimate]` in §1c has a measured value, or a written reason to keep it |
+| 9 | Seatizen changes (§12) | §12.3 tests pass; baselines re-run on the new placeholder maps; then real maps after data plan D6 |
 
 Baselines on `procedural` eval maps, 100 episodes each, default `env.yaml` (22 Dec 2026):
 
@@ -445,17 +456,8 @@ dataset's own source once real maps exist, and repeat 5–6. Then tune the `degr
 
 ## 10. Open questions
 
-1. **Which value layer for real maps** (data plan §12, decision 2). The reward pays for "m² of
-   coral seen", but AMP2026 has no coral labels, so something must decide which pixels of a drone
-   map count as coral. The options (data plan §6):
-   - `uniform`: every mapped seafloor pixel counts. The task becomes plain coverage; good for a
-     first end-to-end test of real maps.
-   - `reef_color` (current default in `data.yaml`): pixels darker or browner than the turquoise sand
-     count as reef. A crude rule that cannot tell live from dead coral.
-   - `file`: you paint `value.png` by hand for a few maps. Most accurate, but manual work.
-
-   Not needed until the switch to real maps (after milestone 6): synthetic maps have their coral
-   built in. Decide once you have looked at the drone maps.
+1. **Survey window size for the real footprint** (§12.2 E): 20 m with today's battery (proposed),
+   or 40 m with a 4× longer battery and episodes.
 
 Resolved on 22 Dec 2026 (now in §1):
 - GPU: training runs on this machine's RTX 3090.
@@ -466,7 +468,10 @@ Resolved on 22 Dec 2026 (now in §1):
   a wall and the episode goes on) is an option in `world.boundary_mode`.
 - GPS noise: independent per step for the first version. Check the log's scatter later to see
   whether a slowly drifting error is needed.
-- Footprint: 4 m default, replaced from measured depth once the data is analysed (§11).
+- Footprint: follows depth each step (§12.2 A), replacing the 4 m default.
+- Value layer for real maps: Seatizen boat labels at score ≥ 0.3 (data plan §7), replacing the
+  AMP2026 options (`uniform`, `reef_color`, `file`).
+- Unlabelled seafloor: left out (§12.2 F). GPS noise: 0.01 m, the corrected-GPS boat (§12.2 H).
 
 ## 11. Deferred until the data is analysed
 
@@ -476,10 +481,189 @@ about depth and footprint. None is part of the first version.
 | Idea | What it does | Needs | Starts when |
 |---|---|---|---|
 | **Footprint randomisation** | Each episode picks a footprint in a range (e.g. 3–5 m) instead of a fixed 4 m, so the policy does not depend on one image scale. The window is resampled once per reset to `footprint / size_px` | The camera-independent master map (next row) | The measured depth range shows real footprints vary enough to matter |
-| **Camera-independent master map** | `prepare` stores each map once at the finest resolution any footprint needs (`footprint min ÷ size_px`, plus a check against the drone's own resolution per flight); the simulator resamples the window at each reset and reads an uncompressed copy in a local cache (`/tmp`) | About 1.8× the map storage of today (≈ 1.2 GB at most for 15 flights at 4.69 cm/px) | Footprint randomisation is adopted, or the footprint changes often |
-| **Footprint from depth, per step** | The view grows and shrinks with water depth along the path, like the real boat | A depth layer for every map, which AMP2026 does not have (paired views give depth only along the boat track) | A bathymetry source for the site is found |
+| **Camera-independent master map** (adopted in effect by §12.2 B: maps keep their own resolution) | `prepare` stores each map once at the finest resolution any footprint needs (`footprint min ÷ size_px`, plus a check against the drone's own resolution per flight); the simulator resamples the window at each reset and reads an uncompressed copy in a local cache (`/tmp`) | About 1.8× the map storage of today (≈ 1.2 GB at most for 15 flights at 4.69 cm/px) | Footprint randomisation is adopted, or the footprint changes often |
+| ~~**Footprint from depth, per step**~~ | Adopted 22 Dec 2026: §12.2 A | Seatizen's echosounder gives depth along the tracks | Now |
 | **Reward for distinct reef patches** | Adds a bonus each time a new reef patch is found, with its own weight next to `area_weight`. At reset, touching cells with value ≥ a threshold are grouped into patches (`scipy.ndimage.label`, in the venv); a patch pays once when a set fraction of it is seen. Rewards spreading out over many reefs, not only the biggest | A value layer with real separate patches (synthetic, `reef_color` or `file`; not `uniform`, where the whole map is one patch) and an idea of patch sizes | Lara has looked at the data and wants it (parked 22 Dec 2026) |
 | **Tell the agent the footprint** | Adds the footprint to the observations | Footprint randomisation | As an ablation, after randomisation works |
+
+## 12. Changes for real Seatizen maps (agreed 22 Dec 2026, to build)
+
+The data source is now Seatizen Atlas ([boat_data_pipeline_plan.md](boat_data_pipeline_plan.md)):
+drone orthophotos give the picture, the boat's coral labels give the value, the boat's echosounder
+gives depth. On 22 Dec 2026 the real boat was measured from that data (§12.1), and Lara decided:
+
+- **Match the real camera** as closely as the data allows. The footprint follows the water depth
+  under the boat, so it differs between sites and along the path (§12.2 A).
+- **Leave unlabelled seafloor out.** Where the drone imaged the reef but no boat frame labelled
+  it, the map is unmapped, as now. Seafloor that looks like coral but never pays would confuse the
+  agent (§12.2 F).
+- **GPS noise of the actual corrected-GPS boat**: 0.01 m instead of 0.7 m (§12.2 H).
+
+A new simulator session builds this section. The data pipeline (data plan milestones D1–D6) is
+built separately. The two meet at the map folder format (data plan §6), which gains a depth layer.
+
+### 12.1 Measurements behind the changes
+
+From the Seatizen Atlas index (Zenodo record 18211765) and one boat session. Scripts:
+[data_checks/measure_boat_motion.py](data_checks/measure_boat_motion.py),
+[data_checks/measure_coral_share.py](data_checks/measure_coral_share.py).
+
+| Quantity | Value | Source |
+|---|---|---|
+| Boat speed | median 0.98, p90 1.20, p99 1.41 m/s; below 0.2 m/s only 2 % of the time | [data] 177 boat sessions at the five sites, 1.17 M samples over 3 s, fixed GPS only |
+| Turn rate while moving | median 0.016, p90 0.125, p99 0.82 rad/s | [data] same samples, heading change between 3 s baselines, speed > 0.3 m/s. Shows how pilots drove, not the boat's limit |
+| Water depth under the boat | St-Leu 1.20 m (p10 0.72, p90 2.84); Trou d'Eau 0.98 (0.53–1.24); Hermitage 0.87 (0.47–5.33); Tessier 0.57 (0.39–0.85); La Saline 0.82 (0.24–0.96) | [data] per-frame raw echosounder depth (`GPSAltitude`, data plan C6) |
+| Real footprint | **0.86·d along track (short side) × ≈ 1.39·d across track (long side)**, d = raw echosounder depth (`GPSAltitude`); no camera-to-transducer offset measurable (fit −0.08 m, ±0.25 m) | [data: data plan check C7, 22 Dec 2026] seafloor motion between consecutive frames vs PPK GPS step, 78 frame pairs, two St-Leu sessions, d 0.4–4.4 m; short side 5–95 % range 0.79–0.90. Replaces the estimate 1.39·h × 0.78·h (GoPro Linear ≈ 86° × 55° in air, narrowed by water): long side confirmed, short side ≈ 10 % larger |
+| Footprint as a square (short side, 0.86·d) | St-Leu 1.03 m (0.62–2.44); Trou d'Eau 0.84 (0.46–1.07); Hermitage 0.75 (0.40–4.58); Tessier 0.49 (0.34–0.73); La Saline 0.71 (0.21–0.83) | [data] the two rows above (median, p10–p90). With the old estimate 0.78·d: St-Leu 0.94 m |
+| Camera mounting | Fixed to the hull; the boat moves along the frame's short side (so a square crop of the short side is the along-track view). Mounted 180° rotated between the Oct and Nov 2023 sessions; frames rotate ≈ 4° between consecutive frames (0.33 s, yaw wobble) | [data: C7]. Matters for paired views (data plan U2) and for realism of the camera's heading; not for the simulator's crop |
+| Frames showing coral | Hermitage 24 %, La Saline 31 %, Tessier 38 %, Trou d'Eau 49 %, St-Leu 55 % | [data] Atlas 0/1 predictions, which miss some coral (recall 0.84, C1), so the true share is a bit higher |
+| Coral on placeholder maps | 2–7 % of the mapped area | [data] 8 `procedural` maps with the current settings |
+| GPS error after correction | median σ per session 4, 8 and 10 mm; p90 4 mm, 12 mm and 16 cm (the last session had many uncorrected single fixes) | [data] receiver-reported σ (`GPSsde`, `GPSsdn`, larger axis) after PPK correction, three boat sessions: `20240313_REU-ST-LEU_ASV-1_01`, `20240517_REU-TROU-DEAU_ASV-1_03`, `20231018_REU-ST-LEU_ASV-1_01` |
+
+The camera today sees 4 m × 4 m = 16 m². The real boat sees about 1 m², roughly 16 times less.
+
+### 12.2 Changes
+
+**A. Footprint from the depth under the boat, every step** (decided: match the real camera)
+- New `camera.footprint_mode`: `depth` (new default) or `fixed` (today's behaviour, kept for
+  tests and ablations).
+- In `depth` mode, each step: footprint side = `camera.footprint_per_height` × (depth at the
+  boat + `camera.height_offset_m`), clipped to `camera.footprint_range_m`. The image stays
+  64 × 64 px, so pixel size changes with depth.
+- New keys:
+  - `footprint_per_height: 0.86` [data: data plan C7, §12.1]: a square crop of the real frame's
+    short side, which is also how a real 16:9 frame would be fed to the agent later. Measured
+    against the raw echosounder depth the maps carry; **decided by Lara 22 Dec 2026**, replacing
+    the estimate 0.78. Config comment: `# short side of the real frame per m of depth
+    [data: data plan C7] 78 frame pairs, 5-95 % 0.79-0.90; estimate was 0.78`.
+  - `height_offset_m: 0.0` [estimate]: the camera and echosounder both sit just under the hull.
+    C7 found no offset distinguishable from 0 (fit −0.08 m, ±0.25 m), so 0.0 stays.
+  - `footprint_range_m: [0.3, 4.0]` [design].
+- Depth unknown under the boat (outside the mapped area): keep the previous step's footprint. At
+  reset, start from the median depth of the window.
+- `camera.footprint_m` stays. In `depth` mode it becomes the reference footprint, set to 1.0 m
+  [data: St-Leu median 1.03 m with 0.86·d, C7]. It is used for:
+  - the battery budget check;
+  - the lawnmower's lane spacing;
+  - maps that have no depth layer.
+- The camera samples the map at spacing footprint/64. Where that is coarser than the map pixel,
+  it averages (a 2× pyramid of the window raster, built at reset, so a step stays one lookup).
+  Where it is finer, the image is upsampled and looks blurrier than the real camera would. Log
+  the share of such steps as `log/camera_upsampled`.
+- A new observation `footprint` (1 value, normalised over `footprint_range_m`) is not added now.
+  It stays the ablation "tell the agent the footprint" (§11).
+
+**B. Map resolution comes from the maps, not from the camera**
+- `camera_m_per_px` = footprint ÷ size_px no longer sets the map resolution in `depth` mode. Maps
+  carry their own `m_per_px` (Seatizen: 0.015 m/px, data plan §8), and the camera resamples.
+- `maps.resolution_mismatch` and `resolution_tolerance` apply only in `fixed` mode.
+- The window raster at reset is built at the map's resolution: about 2,200 px on a side for a
+  20 m window (window + fence + footprint), 3,500 px for 40 m. It is made once per episode.
+- `maps.procedural` gets its own `m_per_px: 0.015` [design], matching real maps. Shrink `size_m`
+  with the window so generation stays near 1 s.
+
+**C. Depth layer in `WorldMap` and the folder format**
+- `WorldMap` gains `depth` (H×W float32, metres, NaN = unknown, optional).
+- `folder` reads `depth.png` (16-bit, mm, 0 = unknown), and `WorldMap.save` writes it.
+- `procedural` makes a smooth depth field in `maps.procedural.depth_range_m: [0.4, 3.0]`
+  [design, from the p10–p90 range across sites], so placeholder runs exercise the footprint.
+- A map with no depth layer falls back to `camera.footprint_m`.
+
+**D. Coverage and reward for a footprint that changes size**
+- A cell counts as seen when its centre falls inside the current footprint (as now). The check
+  that `cell_m` divides the footprint is dropped. It still must divide the coverage pixel and,
+  in `fixed` mode, the map pixel.
+- `coverage.cell_m: 0.0625` [design]: about 16 cells across a 1.03 m footprint. For a 20 m
+  window the grid stays 320 × 320, with 5 × 5 cells per coverage pixel, as today.
+- Reward per m² instead of per footprint:
+  `r = area_weight · Σ value(new cells) · cell_m²` (+1 per m² of new coral with
+  `area_weight: 1.0`). At about 1 m² of new seafloor per step this is close to today's scale.
+- The derived "cells per footprint" goes.
+
+**E. Survey window and battery** (open: Lara decides, §12.4)
+- At a 1.03 m footprint and full speed, today's battery (200 steps, 300 m) sees about 310 m², only
+  19 % of a 40 m window. `config.derive()` would warn, since its range is 50–95 %.
+- Option 1 (proposed): `world.area_m: 20` (400 m²). The same battery covers about 77 %, episodes
+  stay at today's length, the 64 px coverage image is 0.31 m/px (a footprint is about 3 px), and
+  more windows fit in the labelled area.
+- Option 2: keep 40 m and make the battery last about 4 times longer (`battery.*` ÷ 4,
+  `episode.max_steps` 1000 → 4000). Episodes get 4 times longer. Real Seatizen surveys run about
+  44 minutes (≈ 2.6 km), so this is closer to a real survey, but slower to train.
+- Tile size in the data pipeline follows from this: (area + 2·fence + largest footprint)·√2,
+  which is 50 m for option 1 and 80 m for option 2 (data plan S8).
+
+**F. Unlabelled seafloor is left out** (decided)
+- No code change for the map itself. The pipeline keeps `value.unknown_as: unmapped`, so
+  unlabelled drone area is unmapped: the camera shows `world.outside_rgb` there.
+- The side effect: dark gaps show the agent where labels are. To keep that rare:
+  `world.min_mapped_frac: 0.5 → 0.8` [data: data plan §2c, 97 of 171 windows of 40 m reach
+  80 %; recount for the window size chosen in E].
+- Proposed: a separate `reward.unmapped_penalty: 0.0` for unmapped area inside the window.
+  `outside_penalty` then counts only outside the window. Today one penalty covers both. A
+  penalty over unlabelled gaps would push the agent away from crossing real, unlabelled reef.
+
+**G. Dynamics values from Seatizen**
+- `dynamics.max_speed: 1.5` stays. New source: [data: §12.1, p99 1.41 m/s].
+- `dynamics.max_turn_rate: 0.5 → 0.8` [data: §12.1, p99 0.82 rad/s].
+- The lags (`tau_*`), the current and the heading/speed/turn noise stay `[estimate]`. Seatizen
+  logs no commands and no current.
+
+**H. GPS noise** (decided: the actual corrected-GPS boat; **done 22 Dec 2026**, no code change needed)
+- `sensors.gps_noise_m: 0.7 → 0.01` is set in `env.yaml`. Its comment names the three sessions
+  and their median receiver σ (4, 8, 10 mm after PPK correction, §12.1).
+- Still independent noise each step (§1).
+- The σ is the receiver's own estimate, not a measured error, and the correction was done after
+  the survey. A live boat would need RTK for the same accuracy. Noted, not modelled.
+- At 1 cm the agent knows its position almost exactly, so the GPS ablation (milestone 7) becomes
+  the main test of how much the agent relies on it.
+- Map errors are a separate matter: drone and boat positions agree within ≈ 0.5 m (data plan C4).
+  That is an error in the map, not sensor noise, and is not added here.
+
+**I. Placeholder maps closer to the real sites**
+- Raise the coral share of `procedural` maps from 2–7 % to about 30–50 % of the mapped area
+  [data: §12.1, 24–55 % of frames], via `clusters_per_100m2` and the class `share`s. Add a test
+  that checks the generated share.
+- Add a few unmapped holes (`unmapped_holes`, smaller `hole_radius_m`), so about 10–20 % of a
+  window is unmapped, as on real maps with `min_mapped_frac` 0.8.
+- Revisit `reward.energy_weight` and `outside_penalty` after this. The §9 finding (costs outweigh
+  coral) came from the 4 % coral placeholder maps.
+
+**J. Smaller map files**
+- `folder` also reads `rgb.jpg`, and `WorldMap.save` can write it (`output.rgb_format` in
+  `data.yaml`).
+- At 1.5 cm/px, PNG tiles for two sites would be several GB [estimate]; JPEG at quality 90 is
+  about 5 times smaller. The home disk has about 8 GB free.
+
+**K. Housekeeping in `env.yaml` and this plan**
+- The source-tag header still describes AMP2026. `[data]` now means Seatizen (data plan or §12.1).
+- `maps.folder.root` → `~/landauro/boatsim_data/processed/seatizen`; `splits` →
+  `train: ['REU-ST-LEU/*']`, `eval: ['REU-TROU-DEAU/*']`.
+- The `max_speed` comment and §1c point to the deleted "data plan §13.1" (`gps_noise_m` is fixed).
+- The `world.area_m` comment cites AMP2026 flight sizes.
+- `world.outside_rgb` can be measured from deep-water pixels in the orthophotos.
+- In this plan, the §1c table still cites AMP2026 sources (superseded by §12.1).
+- Switch `maps.source: procedural → folder` only after data plan D6.
+
+### 12.3 Tests to add
+
+| Test | Checks |
+|---|---|
+| Footprint from depth | Flat map at depth d gives footprint 0.86·d; clipped at `footprint_range_m`; unknown depth keeps the last value |
+| Camera at a new depth | Crop at known pose and depth matches the expected pixels; averaging path and upsampling path both hit |
+| Reward per m² | Seeing 1 m² of new all-coral gives `area_weight`, whatever the footprint |
+| Coverage | Total seen ≤ window area at any footprint; standing still adds nothing after the first step |
+| Depth round trip | `WorldMap.save` then `folder` load gives the same depth (mm precision); missing `depth.png` falls back |
+| Placeholder coral share | Generated maps have coral share inside the target range |
+| Fixed mode unchanged | All existing tests pass with `camera.footprint_mode: fixed` |
+| Speed | Still > 1000 env steps/s on one core with `depth` mode |
+
+### 12.4 Order of work and open choice
+
+1. Lara picks the window option in E (20 m proposed, or 40 m with a 4× battery).
+2. C (depth layer), then A and B (camera), then D (coverage, reward), then F–K (config values,
+   placeholder maps, housekeeping), with the §12.3 tests.
+3. Re-run the baselines (§9) on the new placeholder maps, then the first Dreamer run (milestone 6).
+4. After data plan D6: `maps.source: folder`, repeat baselines and Dreamer on St-Leu / Trou d'Eau.
 
 ## Appendix: architecture (Mermaid)
 
@@ -495,16 +679,16 @@ flowchart LR
     ENV[BoatEnv old gym API]
     CFG[/env.yaml + data.yaml/]
     MAP[Map library maps.py: processed folders of the split]
-    WM[(WorldMap window: rgb, value, mask)]
+    WM[(WorldMap window: rgb, value, mask<br/>planned §12: + depth)]
     DYN[Dynamics: kinematic + lag + drift]
-    CAM[Camera: rotated 64x64 crop + degrade]
+    CAM[Camera: rotated 64x64 crop + degrade<br/>planned §12: footprint from depth]
     SEN[Sensors: GPS, compass, speed, battery]
     COV[Coverage: seen grid + 64x64 image]
     REW[Reward: coral area seen − energy − out of area]
     MAP -- "reset: random map + window" --> WM
     CFG -. "every setting" .-> ENV
     ENV -- cmd --> DYN -- pose --> CAM
-    WM -- rgb --> CAM
+    WM -- "rgb, depth (planned)" --> CAM
     DYN -- pose --> COV
     WM -- value --> REW
     COV -- new cells --> REW
