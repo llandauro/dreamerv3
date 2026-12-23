@@ -180,9 +180,9 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <tr><td>C2</td><td>Boat frames look like usable seafloor views (St-Leu session 20231018 ASV-1_01, 8 frames)</td><td class="st ok">Passed</td><td>Camera straight down, seafloor sharp. Frames scored coral show coral heads; frames scored sand show only sand and rubble</td></tr>
 <tr><td>C3</td><td>Orthophoto usable (St-Leu flight 20231208 UAV-01_03)</td><td class="st ok">Passed</td><td>Already in UTM 40 S, 1.4 cm/px, 323 × 910 m. Clear water, coral heads visible. The 5.6 cm/px overview sits in the first 0.6 GB of the 2.1 GB file</td></tr>
 <tr><td>C4</td><td>Boat GPS tracks line up with the orthophoto</td><td class="st ok">Passed for one pair</td><td>Coral scores match visible coral best at zero shift (r = 0.48), within about 0.5 m. S6 checks every other map</td></tr>
-<tr><td>C5</td><td>Every chosen drone flight has an orthophoto on Zenodo</td><td class="st op">Open</td><td>Confirmed for one flight so far; S1 lists the rest</td></tr>
-<tr><td>C6</td><td>Depth raster sign and reference</td><td class="st op">Partly</td><td>Raw echosounder depth is metres below the boat, negative down, and stored per frame. The corrected depth is ≈ 0.3 m deeper for a reason not yet confirmed</td></tr>
-<tr><td>C7</td><td>GoPro field of view underwater, so the real footprint (≈ 1.4·d × 0.8·d, an estimate)</td><td class="st op">Open</td><td>Measured later with paired views</td></tr>
+<tr><td>C5</td><td>Every chosen drone flight has an orthophoto on Zenodo</td><td class="st ok">Passed</td><td>All 49 flights at the five sites have one: UTM 40 S, 1.0–1.6 cm/px, in one Zenodo version each (not always the newest, so S1 searches all). Each file’s own outline shows St-Leu and Trou d’Eau fully covered; 10 flights hold no boat frame</td></tr>
+<tr><td>C6</td><td>Depth raster sign and reference</td><td class="st ok">Done</td><td>Each frame’s depth is the raw echosounder range at that moment: the value to use. The corrected depth in the raster is the seafloor’s height above mean sea level, not a depth</td></tr>
+<tr><td>C7</td><td>GoPro field of view underwater, so the real footprint</td><td class="st ok">Done</td><td>Measured from seafloor motion between consecutive boat frames and the GPS step (78 pairs): 0.86·d along track × 1.39·d across, d = depth. Adopted 0.86 for the simulator (estimate was 0.78)</td></tr>
 </tbody>
 </table>
 
@@ -190,7 +190,7 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <ol>
 <li><b>What counts as coral:</b> every live-coral class at weight 1, dead and bleached at 0, combined with max (proposed).</li>
 <li><b>Unlabelled drone area:</b> decided: cut out of the map, so coral that never pays does not confuse the agent.</li>
-<li><b>Drone flights:</b> every flight that covers enough boat tracks, each its own maps (proposed), or one per site.</li>
+<li><b>Drone flights:</b> decided: each flight its own maps, used if its orthophoto holds at least 3 survey windows that are 80 % labelled (check C5).</li>
 <li><b>Splits:</b> train St-Leu, evaluate Trou d'Eau (proposed); add Hermitage, Tessier and La Saline now or later.</li>
 <li><b>Survey window</b> (env plan §12.2 E): 20 m with today’s battery (proposed) or 40 m with a 4× battery; sets the tile size.</li>
 <li><b>Synthetic block in data.yaml:</b> keep it, or remove it now that the simulator makes its own placeholder maps.</li>
