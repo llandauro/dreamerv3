@@ -94,7 +94,7 @@ data itself. All done: C1–C4 on 22 Dec 2026, C5–C7 the same evening (scripts
 
 | # | Check | Why it matters | Done when |
 |---|---|---|---|
-| C1 | **How accurate the predicted labels are.** Compare the model's scores with the 165 human-labelled boat frames at the two sites (123 St-Leu, 42 Trou d'Eau), using `metadata_multilabel_annotation.csv` from the Atlas record, matched by file name | Almost all boat labels come from a model (DinoVd'eau), not from people. How many are wrong is unknown, and every wrong label becomes a wrong reward | **Done 22 Dec 2026.** The 165 frames come from only 2 sessions (`20240313_REU-ST-LEU_ASV-1_01`, `20240517_REU-TROU-DEAU_ASV-1_03`). None is in the published train/val/test split, and all were labelled May–July 2024, after the model version (2024-04-03), so the model most likely never saw them. People marked live coral in 147 of 165 (89 %, far above the ~50 % site average, so the frames were probably chosen on reef). **Atlas 0/1 predictions:** precision 1.00 (0 false coral), recall 0.84 (23 coral frames missed). **Scores:** AUC 0.96. Coral frames median score 0.80, no-coral frames median 0.11, max 0.36. Threshold 0.5: recall 0.73, 0/18 false; 0.3: recall 0.90, 2/18 false; 0.2: recall 0.95, 8/18 false. Per site at 0.5: St-Leu recall 0.69, Trou d'Eau 0.88. **Limits:** 2 sessions, only 18 frames without coral (a false-coral rate up to ~17 % cannot be ruled out), and labels say whether coral is anywhere in the frame, not how much. **Consequences:** (1) using raw scores (`value.use: score`) gives sand a value of about 0.1–0.3, so the agent would be paid for sand; `value.use: label` with `label_threshold: 0.3` avoids that and keeps 90 % recall: **adopted 22 Dec 2026**, set in `data.yaml` (§7). (2) The value means "coral visible in this ~1–2 m view", so the reward counts m² of seafloor near coral, not m² of coral itself |
+| C1 | **How accurate the predicted labels are.** Compare the model's scores with the 165 human-labelled boat frames at the two sites (123 St-Leu, 42 Trou d'Eau), using `metadata_multilabel_annotation.csv` from the Atlas record, matched by file name | Almost all boat labels come from a model (DinoVd'eau), not from people. How many are wrong is unknown, and every wrong label becomes a wrong reward | **Done 22 Dec 2026.** The 165 frames come from only 2 sessions (`20240313_REU-ST-LEU_ASV-1_01`, `20240517_REU-TROU-DEAU_ASV-1_03`). None is in the published train/val/test split, and all were labelled May–July 2024, after the model version (2024-04-03), so the model most likely never saw them. People marked live coral in 147 of 165 (89 %, far above the ~50 % site average, so the frames were probably chosen on reef). **Atlas 0/1 predictions:** precision 1.00 (0 false coral), recall 0.84 (23 coral frames missed). **Scores:** AUC 0.96. Coral frames median score 0.80, no-coral frames median 0.11, max 0.36. Threshold 0.5: recall 0.73, 0/18 false; 0.3: recall 0.90, 2/18 false; 0.2: recall 0.95, 8/18 false. Per site at 0.5: St-Leu recall 0.69, Trou d'Eau 0.88. **Limits:** 2 sessions, only 18 frames without coral (a false-coral rate up to ~17 % cannot be ruled out), and labels say whether coral is anywhere in the frame, not how much. **Consequences:** (1) using raw scores (`value.use: score`) gives sand a value of about 0.1–0.3, so the agent would be paid for sand; `value.use: label` with `label_threshold: 0.3` avoids that and keeps 90 % recall: **adopted 22 Dec 2026**, set in `data.yaml` (§7). (2) The value means "coral visible in this ~1–2 m view", so the reward counts m² of seafloor near coral, not m² of coral itself. **Re-checked 22 Dec 2026 on every human-labelled boat frame the model never trained on: 274 frames from 6 sites** (St-Leu 123, Trou d'Eau 42, Grand Fond 45, Tessier 35, Hermitage 24, Aldabra 5 test-split frames; 15 more Aldabra frames are in the model's train/val split and were set aside). Coral now includes bleached on both sides. At 0.3: recall 0.92 (210/229), 4/45 no-coral frames wrongly counted (9 %); at 0.5: recall 0.77, 1/45; at 0.2: recall 0.96, 10/45; AUC 0.97. The old 165 frames give exactly the old numbers. Sites other than St-Leu/Trou d'Eau: recall 0.95, 2/27 false at 0.3. **0.3 stays** (Lara, 22 Dec 2026: a threshold sweep put 0.25–0.40 within noise, 0.35 marginally best on balanced accuracy). Limits: Hermitage has only 2 coral frames (both missed) and Aldabra only 5 (all coral, all found), so neither site's accuracy is really known. Script `data_checks/check_c1_labels.py`, frames in `data_checks/c1_frames.csv` |
 | C2 | **The boat frames look like usable seafloor views**: open a sample of frames from one St-Leu session | The frames are the realism reference (§13) and the basis of every label | **Done 22 Dec 2026, passed.** 8 frames of `20231018_REU-ST-LEU_ASV-1_01`: camera points straight down, seafloor sharp, light ripple patterns. The 3 frames scored coral ≈ 1.0 show coral heads; the 3 scored sand (coral ≈ 0.01) show sand and rubble only. Image: [data_checks/c2_boat_frames_stleu_20231018_asv1_01.jpg](data_checks/c2_boat_frames_stleu_20231018_asv1_01.jpg) |
 | C3 | **The orthophoto is usable**: fetch one St-Leu orthophoto and look at it | It is the simulator's picture of the reef | **Done 22 Dec 2026, passed** for flight `20231208_REU-ST-LEU_UAV-01_03` (read at 4× overview, 5.6 cm/px). Clear water; coral heads visible as round blobs on sand, reef patches in the south-west; no seams or glint seen in the track area |
 | C4 | **Boat GPS tracks line up with the orthophoto**: draw a boat session's track and coral scores on the orthophoto | If drone and boat positions disagree by metres, the coral lands beside the real reef (§12) | **Done 22 Dec 2026 for one pair, passed.** Session `20231018_REU-ST-LEU_ASV-1_01` (666 RTK-fixed frames) on that flight: all frames inside the orthophoto. Correlating each frame's coral score with how much the orthophoto differs from the surrounding sand (0.7 m blur), over shifts of ±8 m in 0.5 m steps: best at **zero shift** (r = 0.48), falling to r ≈ 0.1 at 1.5 m and ≤ 0.24 beyond 5 m. So drone and boat agree within ≈ 0.5 m, and the coral scores sit on coral visible from the air. Images: [data_checks/c4_track_on_orthophoto_stleu.jpg](data_checks/c4_track_on_orthophoto_stleu.jpg) (red = coral score high, blue = low), [data_checks/c4_zooms_24m.jpg](data_checks/c4_zooms_24m.jpg). Other sessions and flights still to check (S6 does this for every map) |
@@ -128,10 +128,23 @@ counts, but not new reef.
 
 ## 3. Which data to use
 
+**Process everything, choose per experiment** (Lara, 22 Dec 2026). The pipeline builds maps for
+every eligible drone flight in the Atlas (`process.sites: all` in `data.yaml`): a flight with an
+orthophoto and usable boat frames inside it within `labels.max_days_from_flight`, matched by
+position and date, not by site name (S1). Today that is 7 areas: St-Leu, Trou d'Eau, Hermitage,
+Tessier, La Saline, Étang-Salé in Réunion, and Aldabra in the Seychelles
+([data_sites.md](data_sites.md), [data_checks/pairs.csv](data_checks/pairs.csv)). Which maps train
+and which evaluate is chosen per experiment in **`configs/splits.yaml`**: named experiments, an
+`active` one, several eval sets each scored separately, and a check that no train map overlaps an eval map
+on the ground. The simulator reads it (env plan §12.2 L). Changing an experiment needs no reprocessing.
+
+The first experiment (`reunion_baseline`, active):
+
 | Split | Site | Why |
 |---|---|---|
-| `train` | St-Leu | Most boat data, most coral, 23 drone flights. Hermitage, Tessier and La Saline can be added later with one line each |
+| `train` | St-Leu | Most boat data, most coral, 23 drone flights. Tessier, La Saline and Étang-Salé can be added (all small; `reunion_more_train` in `splits.yaml`) |
 | `eval` | Trou d'Eau | A different lagoon, so evaluation measures generalisation to an unseen reef. Two flights cover every boat track. The authors' own map paper (arXiv 2502.17883) used these same two lagoons |
+| `eval` | Hermitage | **Added 22 Dec 2026 (Lara).** Second eval site: with `max_days_from_flight: 30` it keeps the most 40 m windows of any site (20, two Dec 2023 flights), but only 26 % live coral, so a harder, sparser test. Report each eval site separately |
 
 Splits are by site, never by flight or session, so no reef appears in both. Several drone flights of
 one site (different dates, tides and light) each become their own maps: more variety from the same
@@ -175,7 +188,7 @@ Each stage is a plain function with arrays in and arrays out. Only S1–S4 touch
 
 | # | Stage | Input → output | Method | Check it reports |
 |---|---|---|---|---|
-| S1 | **Index** | `session_doi.csv` + `data.yaml` → sessions per site and platform, each with the Zenodo version holding the needed files | Filter by site and platform (`ASV`, `UAV`). For each session, list all versions through the API and pick, per file, the newest version that has it; for drones, the one with `PROCESSED_DATA_PHOTOGRAMMETRY.zip` (C5: exactly one version per flight, not always the newest). Drone flights are then chosen by `drone_flights.mode: windows`: read each orthophoto's header and smallest overview by range request (≈ 6 MB, as in C5), take its alpha outline, and keep the flight if it holds ≥ `min_windows` windows of `world.area_m` that are ≥ `window_labelled_frac` labelled by S2's frames. Boat sessions need this too: for `20231110_REU-ST-LEU_ASV-1_04` the newest version (Oct 2025) holds only a 20.9 GB photogrammetry zip made from the boat frames, and `METADATA.zip` sits in the July 2024 version. The index gives concept DOIs; `/versions` needs a record id (resolve the concept first) and at most 25 per page | sessions found vs expected; drones without an orthophoto |
+| S1 | **Index** | `session_doi.csv` + `data.yaml` → eligible drone flights, each with its boat sessions and the Zenodo version holding the needed files | Take every drone session (`UAV`) of `process.sites` (default `all`) minus `process.exclude`. For each session, list all versions through the API and pick, per file, the newest version that has it; for drones, the one holding the orthophoto: `PROCESSED_DATA_PHOTOGRAMMETRY.zip` → `odm_orthophoto/odm_orthophoto.tif` in Réunion (C5: exactly one version per flight, not always the newest), `PROCESSED_DATA.zip` → `PHOTOGRAMMETRY/odm_orthophoto/odm_orthophoto.tif` at Aldabra. **Pair boat sessions by position and date, not by name**: a boat session belongs to a flight if any of its usable frames lie inside the orthophoto's alpha outline and it is within `labels.max_days_from_flight` (at Aldabra, drone `aldabra-gigi` flights hold ARM01, Gigi and Dubois boat frames; method in `data_checks/check_pairs.py`). A boat session may serve several flights. Drone flights are then chosen by `drone_flights.mode: windows`: read each orthophoto's header and smallest overview by range request (≈ 6 MB, as in C5), take its alpha outline, and keep the flight if it holds ≥ `min_windows` windows of `world.area_m` that are ≥ `window_labelled_frac` labelled by S2's frames. Boat sessions need this too: for `20231110_REU-ST-LEU_ASV-1_04` the newest version (Oct 2025) holds only a 20.9 GB photogrammetry zip made from the boat frames, and `METADATA.zip` sits in the July 2024 version. The index gives concept DOIs; `/versions` needs a record id (resolve the concept first) and at most 25 per page | sessions found vs expected; drones without an orthophoto |
 | S2 | **Boat labels** | each boat session's `METADATA.zip` → table of frames: time, lat, lon, track, fix quality, σ, class scores | Join `predictions_scores_gps.csv` (scores) with `metadata.csv` (fix, σ). Drop frames with fix not in `labels.allowed_fix`, σ above `labels.max_gps_sigma_m`, or scores for `Useless`/`Blurred` above `labels.max_useless_score` | frames kept per session and why others were dropped |
 | S3 | **Boat depth** | S2 frame table → depth per frame | `depth.source: frames` (default): the raw echosounder depth stored with each frame (`GPSAltitude`, metres below the boat, C6), the same depth the camera had when the frame was labelled. `raster`: the session's `*_bathy_raster-linear.tif` from `PROCESSED_DATA_BATHY.zip`, as a cross-check. That raster holds `Depth_corr`, the seafloor's elevation above the RAR07 geoid, not a depth (C6), so it must be turned into depth against the water level of the session (antenna height − geoid − 0.45 m at each fix) before use | depth range per session; frames without depth |
 | S4 | **Orthophoto** | drone session → `odm_orthophoto.tif` in `raw_dir` | Find the member in the zip's directory by range request, fetch and inflate only that member, whole (§4) | bytes fetched; image size, CRS, native resolution |
@@ -216,7 +229,6 @@ and `meta.yaml` (checked); reading and writing the two new files is part of env 
 | Dataset | How it produces map folders |
 |---|---|
 | `seatizen` | Stages S1–S9 above |
-| `synthetic` | Generator draws rgb, mask and an exact value layer from known coral classes. Optional now: the simulator makes its own placeholder maps in memory (`maps.source: procedural`) |
 | `folder` | You put `rgb.png` + `meta.yaml` (and optionally `mask.png`, `value.png`) in place |
 
 ## 7. Value layer: what counts as coral
@@ -231,8 +243,8 @@ The value comes from the model scores of the boat frames, not from the drone ima
   bleached score ≤ 0.07 on frames people did not mark bleached). The model rarely predicts bleaching
   here (0 % of St-Leu frames, 1.3 % at Trou d'Eau), and only 19 of 14,821 human-labelled frames show it
   (La Saline, St-Gilles), so its accuracy at our sites is unmeasured. Bleaching is short-lived, so it
-  is the value most exposed to the reef changing between boat and drone dates; `labels.max_days_from_flight`
-  (§12) can limit that. Dead coral stays 0: predicted in ~28 % of frames and ≥ 0.3 on 3 of
+  is the value most exposed to the reef changing between boat and drone dates; `labels.max_days_from_flight: 30`
+  (§12) limits that. Dead coral stays 0: predicted in ~28 % of frames and ≥ 0.3 on 3 of
   the 18 frames without coral, so it would mostly pay for rubble.
 - **Combining** (`value.combine`): `max` (default) takes the highest weighted score, so a frame
   full of one coral type counts fully. `sum` (clipped at 1) is the alternative.
@@ -278,7 +290,7 @@ the map instead (env plan §12.2 B). `prepare` still loads `env.yaml` through th
 | Plan section | Keys in `data.yaml` |
 |---|---|
 | §4 access, storage | `paths.*`, `datasets.seatizen.zenodo.*` |
-| §3 sites and splits | `datasets.seatizen.sites`, `splits`, `drone_flights` |
+| §3 which flights to process | `datasets.seatizen.process`, `drone_flights` (train/eval choice: `configs/splits.yaml`) |
 | §5 S2 label filters | `datasets.seatizen.labels.*` |
 | §5 S3 depth | `datasets.seatizen.depth.*` |
 | §5 S5 projection | `datasets.seatizen.projection.*` |
@@ -288,9 +300,10 @@ the map instead (env plan §12.2 B). `prepare` still loads `env.yaml` through th
 | §5 S9 checks | `datasets.seatizen.qc.*` |
 | §6 preview | `output.*` |
 | §13 boat frames | `datasets.seatizen.boat_frames.*` |
-| Synthetic maps | `datasets.synthetic.*` (unchanged) |
 
-Which maps the simulator uses is chosen in `env.yaml` (`maps.source: folder` and `maps.folder.*`, env plan §12.2 K), not here.
+Which maps the simulator uses is chosen in `configs/splits.yaml` (per experiment, env plan §12.2 L) with `maps.source: folder` in `env.yaml`, not here.
+Map folders are written as `<processed_dir>/seatizen/<drone site code>/<flight>_<tile>/` (S9), so
+`splits.yaml` patterns such as `REU-HERMITAGE` or `REU-ST-LEU/20231208_*` select them.
 
 Commands (to build):
 ```bash
@@ -311,15 +324,15 @@ and `pandas`. `scipy` is already there.
 boatsim/data/
   zenodo.py        Zenodo API client: versions, file lists, cached answers, rate limit, retries,
                    fetching one member of a remote zip by byte range
-  seatizen.py      S1 index and session selection; runs S1–S9 for a site; lists maps per split
+  seatizen.py      S1 index, flight eligibility and spatial boat-drone pairing (as data_checks/check_pairs.py);
+                   runs S1–S9 per flight; writes processed/seatizen/eligible.csv (the data_sites.md table)
   boat_labels.py   S2: METADATA.zip → frame table
   depth.py         S3 (frame depths; raster cross-check) + spreading in S7
   ortho.py         S4 + orthophoto reprojection in S5
   align.py         S6
   value.py         S7: class weights, splatting, known area
   tiles.py         S8
-  synthetic.py     optional generator → map folders (§6)
-  registry.py      dataset name → builder (seatizen, synthetic)
+  registry.py      dataset name → builder (seatizen)
   prepare.py       command line entry point; loads data.yaml, and from env.yaml the world keys
                    for the tile size and tile check (S8)
   boat_frames.py   §13: fetch selected frames for realism and paired views
@@ -350,13 +363,13 @@ No longer needed: `data/srt.py`, `data/registration.py` (AMP2026 only; kept in t
 
 | # | Deliverable | Done when |
 |---|---|---|
-| D0 | ~~`synthetic.py`, `world.py`~~ | Not needed any more: `world.py` exists, and the simulator makes its own placeholder maps. `synthetic.py` stays optional (§6) |
+| D0 | ~~`synthetic.py`, `world.py`~~ | Not needed any more: `world.py` exists, and the simulator makes its own placeholder maps. `synthetic.py` and `datasets.synthetic` were removed on 22 Dec 2026 (§15.7) |
 | D1 | `zenodo.py`, S1, S2 for both sites | Frame tables for all 107 boat sessions; positions plotted per site |
 | D2 | S7 on points only (the label check is done, C1) | Coral value per frame mapped for both sites |
 | D3 | S3–S6 for one flight: Trou d'Eau `20231204_REU-TROU-DEAU_UAV-01_01` | Orthophoto in UTM with the boat tracks on it; alignment shift reported |
 | D4 | S7–S9 for that flight | Tiles with rgb, mask, value, depth and previews |
 | D5 | All chosen flights at both sites | Table of checks; flights without an orthophoto or with failed alignment listed |
-| D6 | Hand over to the simulator | `BoatEnv` with `maps.source: folder` (env plan §12.2 K) loads St-Leu for training and Trou d'Eau for eval |
+| D6 | Hand over to the simulator | `BoatEnv` with `maps.source: folder` (env plan §12.2 K) loads St-Leu for training and Trou d'Eau + Hermitage for eval |
 
 ## 12. Assumptions and risks
 
@@ -365,10 +378,11 @@ No longer needed: `data/srt.py`, `data/registration.py` (AMP2026 only; kept in t
 | The value layer uses model predictions, not human labels | Errors in the model become errors in the reward | Label check C1 (§2b): precision 1.00, recall 0.84 on 165 frames; `value.use: label` at 0.3 adopted; threshold and class weights are configurable |
 | Drone and boat positions agree (control points vs PPK) | Coral painted beside the real reef | Checked for one St-Leu pair: within ≈ 0.5 m (C4). S6 checks every map and the boat tracks are drawn on every preview |
 | ~~Each drone flight has an orthophoto on Zenodo~~ | | **Checked (C5): all 49 have one**, though for 2 flights not in the newest version; S1 still reports any missing |
-| The reef did not change between boat and drone dates (2023–2025) | Value on reef that has since changed, e.g. after bleaching | Option to use only boat sessions within `labels.max_days_from_flight` of the flight (off by default) |
+| ~~The reef did not change between boat and drone dates (2023–2025)~~ Wrong: the reef changed, and boat sessions lie up to ~1.5 years from a flight (median gap 97–460 days per flight) | Coral painted on reef that has since changed, e.g. after bleaching | **`labels.max_days_from_flight: 30`, decided 22 Dec 2026.** It cuts usable 40 m windows (≥ 80 % labelled, summed over kept flights) from 143 to 18 at St-Leu and from 112 to 18 at Trou d'Eau; 20 m windows keep more (194 and 112). Per flight: [data_checks/c5_flights_30d.csv](data_checks/c5_flights_30d.csv); per site and for 60/90 days: [data_sites.md](data_sites.md) |
 | One frame's view is ≈ 0.4–2 m (depends on depth) | Spread too wide or too narrow | `value.splat_sigma_m`; later scaled by each frame's depth |
 | Home disk nearly full (≈ 8 GB) | Full-resolution tiles do not fit | `rgb.jpg`; one site at a time; count tile sizes in the S9 report |
 | Flights with coarser orthophotos than 1.5 cm/px | Blurry maps | S5 flags them; such flights can be left out |
+| Aldabra behaves like Réunion (labels, alignment, depth, footprint) | Wrong value or footprint on Aldabra maps | C4, C6, C7 were run on Réunion only, and C1 has only 5 fair Aldabra frames. Before trusting Aldabra: repeat C4 (alignment) and C7 (footprint) on one Aldabra flight. Aldabra is deeper (ARM01 median 3.8 m, footprint ≈ 3.3 m) and its best orthophoto is 2.3 cm/px (flagged by S5) ([data_sites.md](data_sites.md) §5) |
 | The camera is aligned with the hull and `GPSTrack` is its heading | Paired views rotated | C7: the camera is fixed to the hull with the direction of travel along the frame's short side, but mounted 180° rotated between two sessions, and frames rotate ≈ 4° between consecutive frames (yaw wobble). Only matters for §13: fit the orientation per session there |
 | Zenodo rate limits | Slow or blocked fetches | Cached index and API answers, `min_interval_s`, retries; boat files are small |
 | Area near the tracks only | Fewer usable windows | Labels are dense (§2 table); unknown area handled by `value.unknown_as` |
@@ -417,15 +431,18 @@ values, `rgb.jpg`, and the `env.yaml` settings for `maps.source: folder` (root
    It replaced the share-of-boat-frames rule (≥ 25 %), which kept 7 of St-Leu's 23 flights and
    dropped every flight over its southern ≈ 900 m of reef (C5). Counted with today's outlines:
    19 St-Leu and 7 Trou d'Eau flights with 20 m windows, 17 and 6 with 40 m
-   ([data_checks/c5_flights.csv](data_checks/c5_flights.csv)).
-4. **Splits:** train St-Leu, eval Trou d'Eau (proposed)? Add Hermitage, Tessier and La Saline to
-   training now or later?
+   ([data_checks/c5_flights.csv](data_checks/c5_flights.csv)). **With `max_days_from_flight: 30`
+   (§12) only 11 and 6 with 20 m windows, 3 and 3 with 40 m** ([data_sites.md](data_sites.md)).
+4. ~~Splits~~: **decided 22 Dec 2026**: the pipeline processes every eligible flight, and Lara picks
+   train and eval sites per experiment in `configs/splits.yaml` (§3). First experiment: train St-Leu,
+   eval Trou d'Eau and Hermitage, scored separately. Options per site: [data_sites.md](data_sites.md).
 5. ~~AMP2026~~: **decided 22 Dec 2026**, parked files deleted at Lara's request; Seatizen is the only data source.
 6. ~~Scores or labels for value~~: **decided 22 Dec 2026**, `value.use: label` with
    `label_threshold: 0.3` (reasons in §7 and check C1; set in `data.yaml`).
-7. **`datasets.synthetic` in `data.yaml`:** the simulator now generates its own placeholder maps
-   (`maps.procedural` in `env.yaml`, values copied from this block). Keep the block for writing
-   synthetic map folders, or remove it so the values live in one place?
+7. ~~`datasets.synthetic` in `data.yaml`~~: **removed 22 Dec 2026** (Lara): the simulator's own
+   placeholder maps (`maps.procedural` in `env.yaml`) are the only generator.
+8. ~~Survey window~~: **20 m, decided 22 Dec 2026** (Lara; env plan §12.2 E option 1,
+   `world.area_m: 20` in `env.yaml`, changeable there). Tiles stay 50 m (`tiles.size_m`, S8).
 
 ## 16. Alternatives considered, not implemented
 
@@ -496,7 +513,6 @@ flowchart TB
   S7 -- "value, depth, known area" --> S8
   S5 -- "rgb, mask" --> S8
   S8 --> S9
-  SYN[Synthetic generator, optional] -- "rgb, mask, exact value" --> S9
   S9 --> OUT[(processed/seatizen/site/flight_tile/<br/>rgb.jpg · mask · value · depth · meta · preview)]
   OUT -- "maps.source: folder, loaded per episode" --> ENV[BoatEnv]
   subgraph REAL[Boat frames, §13]

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BoatSim data pipeline</title>
-<meta name="claude:search" content="Architecture diagram of a data pipeline that builds labelled reef maps for a reinforcement-learning boat simulator from an open marine imagery dataset. Drone orthophotos give the picture; a survey boat's GPS-tagged downward camera frames, with model-predicted coral scores, give the labels; an echosounder gives depth. Nine stages fetch only the needed files, project everything into one metric frame, align drone and boat, spread coral scores into a value layer and cut map tiles. Also lists the data checks still open.">
+<meta name="claude:search" content="Architecture diagram of a data pipeline that builds labelled reef maps for a reinforcement-learning boat simulator from an open marine imagery dataset. Drone orthophotos give the picture; a survey boat's GPS-tagged downward camera frames, with model-predicted coral scores, give the labels; an echosounder gives depth. Nine stages pair every drone flight with the boat frames inside it, fetch only the needed files, project everything into one metric frame, align drone and boat, spread coral scores into a value layer and cut map tiles. A table compares the usable sites, and a separate splits file picks training and evaluation sites per experiment. Also lists the data checks.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -46,6 +46,9 @@ th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px soli
 th{font-weight:600}
 td.st{white-space:nowrap;font-weight:600}
 .ok{color:light-dark(#0a7a3a,#5fd08f)}.op{color:var(--mute)}
+.bw{display:flex;align-items:center;gap:8px;min-width:120px}.bar{height:12px;background:var(--acc);border-radius:2px;flex:none}.bw span{font-variant-numeric:tabular-nums}
+.note{color:var(--mute);font-size:14px;margin-top:10px}
+.op{font-size:13px}
 ol{max-width:75ch;padding-left:22px}li{margin:4px 0}
 footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
@@ -55,10 +58,11 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <body>
 <header><div class="w">
 <h1>Drone orthophotos give the picture, the survey boat gives the coral labels</h1>
-<p class="lede">Seatizen Atlas has both halves over the same lagoons in Réunion. Drone orthophotos show the reef from above. The survey boat's downward GoPro frames each carry centimetre GPS and model scores for about 30 seafloor classes, and its echosounder measures depth. The pipeline fetches only the files it needs, puts everything in one metric frame and cuts labelled map tiles. The simulator only reads the finished tiles. Maps are built at the drone’s full 1.5 cm/px with a depth layer, because the simulator’s camera will follow the depth under the boat (env plan §12).</p>
+<p class="lede">Seatizen Atlas has both halves over the same lagoons in six places in Réunion and at Aldabra atoll (Seychelles). Drone orthophotos show the reef from above. The survey boat's downward GoPro frames each carry centimetre GPS and model scores for about 30 seafloor classes, and its echosounder measures depth. The pipeline builds maps for <b>every</b> drone flight that has boat frames inside it from within 30 days, fetching only the files it needs. Which maps train and which evaluate is chosen per experiment in <code>configs/splits.yaml</code>, so swapping sites needs no reprocessing. The simulator only reads the finished tiles. Maps are built at the drone’s full 1.5 cm/px with a depth layer, because the simulator’s camera will follow the depth under the boat (env plan §12).</p>
 <ul class="figs">
-<li><b>107</b><span>boat sessions: St-Leu (train), Trou d'Eau (eval)</span></li>
-<li><b>884,000</b><span>boat frames with GPS and coral scores</span></li>
+<li><b>7</b><span>usable areas: 6 in Réunion, plus Aldabra</span></li>
+<li><b>41 of 84</b><span>drone flights hold ≥ 3 labelled 20 m windows within 30 days</span></li>
+<li><b>1.4 M</b><span>boat frames with corrected GPS and coral scores</span></li>
 <li><b>≈ 15 ha</b><span>labelled and under a drone flight (§2c)</span></li>
 <li><b>&lt; 10 GB</b><span>on local /tmp at once; tiles kept</span></li>
 </ul>
@@ -66,7 +70,7 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <main class="w">
 <figure>
 <div class="sc">
-<svg viewBox="0 0 1210 730" role="img" aria-label="Zenodo sources on the left: boat sessions, the Atlas index, drone sessions, boat frames, and a synthetic generator. Nine stages: S1 index, S2 boat labels, S3 boat depth, S4 orthophoto, S5 project into UTM, S6 align drone and boat, S7 value layer, S8 tile, S9 save. The coral labels travel from S2 through S5, S6 and S7 to S8, drawn in red. Finished tiles are processed map folders that BoatEnv loads through its folder map source.">
+<svg viewBox="0 0 1210 730" role="img" aria-label="Zenodo sources on the left: boat sessions, the Atlas index, drone sessions, and boat frames. Nine stages: S1 index, which pairs each drone flight with the boat frames inside it, S2 boat labels, S3 boat depth, S4 orthophoto, S5 project into UTM, S6 align drone and boat, S7 value layer, S8 tile, S9 save. The coral labels travel from S2 through S5, S6 and S7 to S8, drawn in red. Finished tiles are processed map folders that BoatEnv loads through its folder map source; a splits file picks which sites train and which evaluate.">
 <defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker>
 <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp2" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -87,21 +91,18 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <text class="s" x="160" y="249">session_doi.csv, 58 kB</text>
 <rect class="bx" x="40" y="300" width="240" height="84" rx="6"/>
 <text class="t" x="160" y="324">Drone sessions (UAV)</text>
-<text class="s m" x="160" y="344">odm_orthophoto.tif 2.1 GB</text>
-<text class="s" x="160" y="362">only its first ≈ 0.6 GB, by byte</text>
-<text class="s" x="160" y="378">range from a 10.6 GB zip</text>
+<text class="s m" x="160" y="344">odm_orthophoto.tif 0.1–4 GB</text>
+<text class="s" x="160" y="362">one zip member, by byte range</text>
+<text class="s" x="160" y="378">(Aldabra: in PROCESSED_DATA.zip)</text>
 <rect class="nt" x="40" y="420" width="240" height="70" rx="6"/>
 <text class="t" x="160" y="444">Boat frames</text>
 <text class="s" x="160" y="463">fetched one by one</text>
 <text class="s" x="160" y="479">realism set, paired views (§13)</text>
-<rect class="bx" x="40" y="555" width="240" height="60" rx="6"/>
-<text class="t" x="160" y="579">Synthetic generator</text>
-<text class="s" x="160" y="598">exact value, first sanity check</text>
 
 <rect class="bx" x="440" y="80" width="200" height="70" rx="6"/>
 <text class="t" x="540" y="104">S1 Index</text>
-<text class="s" x="540" y="123">sessions per site</text>
-<text class="s" x="540" y="139">version with the file</text>
+<text class="s" x="540" y="123">each drone flight +</text>
+<text class="s" x="540" y="139">boat frames in it, ≤ 30 d</text>
 <rect class="bx" x="700" y="80" width="200" height="70" rx="6"/>
 <text class="t" x="800" y="104">S2 Boat labels</text>
 <text class="s" x="800" y="123">GPS, fix, class scores</text>
@@ -116,7 +117,7 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <text class="s" x="540" y="289">full resolution, 2.1 GB</text>
 <rect class="bx" x="700" y="230" width="200" height="70" rx="6"/>
 <text class="t" x="800" y="254">S5 Project</text>
-<text class="s m" x="800" y="273">UTM 40 S, 1.5 cm/px</text>
+<text class="s m" x="800" y="273">own UTM zone, 1.5 cm/px</text>
 <text class="s" x="800" y="289">set in data.yaml</text>
 <rect class="bx" x="960" y="230" width="200" height="70" rx="6"/>
 <text class="t" x="1060" y="254">S6 Align</text>
@@ -138,15 +139,14 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <text class="t" x="800" y="556">processed/seatizen/&lt;site&gt;/&lt;flight&gt;_&lt;tile&gt;/</text>
 <text class="s m" x="800" y="578">rgb.jpg · mask · value · depth · meta.yaml · preview.jpg</text>
 <rect class="bx" x="440" y="660" width="720" height="54" rx="6"/>
-<text class="t" x="800" y="684">BoatEnv · maps.source: folder</text>
-<text class="s" x="800" y="703">train on St-Leu tiles, evaluate on Trou d'Eau tiles</text>
+<text class="t" x="800" y="684">BoatEnv · maps.source: folder · configs/splits.yaml</text>
+<text class="s" x="800" y="703">you pick train and eval sites per experiment; each eval set scored separately</text>
 
 <path class="ln" d="M280,110 L330,110 L330,66 L1100,66 L1100,78" marker-end="url(#ah)"/>
 <path class="ln" d="M760,66 L760,78" marker-end="url(#ah)"/>
 <text class="l" x="660" y="61" text-anchor="middle">labels and depth, per boat session</text>
 <path class="ln" d="M280,225 L410,225 L410,130 L438,130" marker-end="url(#ah)"/>
 <path class="ln" d="M280,342 L420,342 L420,280 L438,280" marker-end="url(#ah)"/>
-<path class="ln" d="M280,585 L400,585 L400,430 L438,430" marker-end="url(#ah)"/>
 <path class="ln" d="M640,115 L698,115" marker-end="url(#ah)"/>
 <path class="ln" d="M540,150 L540,228" marker-end="url(#ah)"/>
 <text class="l" x="548" y="194">drone flights</text>
@@ -171,18 +171,35 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <figcaption>The red path is the coral label: model scores on boat frames, placed by GPS, aligned to the drone picture and spread into the hidden value layer. The orthophoto supplies only the picture. Only the boxes on the left touch the network, and the simulator reads finished tiles from disk.</figcaption>
 </figure>
 
+<h2>Seven areas are usable; you choose which train and which evaluate</h2>
+<p>Usable survey windows per area, counting only boat sessions within 30 days of each flight. A window is ≥ 80 % labelled, and the counts are summed over flights, so the same reef seen on two dates counts twice. The role column is the first experiment in <code>configs/splits.yaml</code> (<code>reunion_baseline</code>). Change it there per experiment.</p>
+<table class="stack" id="sites">
+<thead><tr><th>Area</th><th>Role now</th><th>40 m windows</th><th>20 m windows</th><th>Live coral</th><th>Median depth</th></tr></thead>
+<tbody>
+<tr><td><b>St-Leu (+ port)</b><br><span class="op">Réunion</span></td><td>train</td><td>18</td><td><div class="bw"><div class="bar" style="width:58%"></div><span>194</span></div></td><td>56 %</td><td>1.2 m</td></tr>
+<tr><td><b>Trou d'Eau</b><br><span class="op">Réunion</span></td><td>eval</td><td>18</td><td><div class="bw"><div class="bar" style="width:33%"></div><span>112</span></div></td><td>50 %</td><td>1.0 m</td></tr>
+<tr><td><b>Hermitage</b><br><span class="op">Réunion</span></td><td>eval</td><td>20</td><td><div class="bw"><div class="bar" style="width:30%"></div><span>101</span></div></td><td>26 %</td><td>0.9 m</td></tr>
+<tr><td><b>Tessier</b><br><span class="op">Réunion</span></td><td>–</td><td>0</td><td><div class="bw"><div class="bar" style="width:9%"></div><span>31</span></div></td><td>35 %</td><td>0.6 m</td></tr>
+<tr><td><b>La Saline</b><br><span class="op">Réunion</span></td><td>–</td><td>0</td><td><div class="bw"><div class="bar" style="width:6%"></div><span>19</span></div></td><td>33 %</td><td>0.8 m</td></tr>
+<tr><td><b>Étang-Salé</b><br><span class="op">Réunion</span></td><td>–</td><td>0</td><td><div class="bw"><div class="bar" style="width:2%"></div><span>5</span></div></td><td>55 %</td><td>0.7 m</td></tr>
+<tr><td><b>Aldabra (5 drone site codes)</b><br><span class="op">Seychelles</span></td><td>– (unchecked)</td><td>29</td><td><div class="bw"><div class="bar" style="width:80%"></div><span>270</span></div></td><td>56 %</td><td>3.8 m</td></tr>
+</tbody>
+</table>
+<p class="note">Not usable: Boucan, Grand Fond and four small Réunion spots have boat data but no drone flight; Madagascar and Mauritius boats have no corrected GPS. Aldabra is deeper (≈ 3.3 m camera footprint) and its alignment, labels and footprint are not checked yet, so it is best kept as an unseen eval site for now. Per-flight numbers: <code>docs/data_sites.md</code>.</p>
+
 <h2>Checks before trusting the data</h2>
 <p>The numbers above come from Seatizen's index tables. These checks look at the data itself.</p>
 <table class="stack" id="checks">
 <thead><tr><th>#</th><th>Check</th><th>Status</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td>C1</td><td>Predicted coral labels against the 165 human-labelled boat frames at the two sites</td><td class="st ok">Done</td><td>No false coral; 16 % of coral frames missed (recall 0.84). Scores rank well (AUC 0.96) but give sand 0.1–0.3, so a 0/1 label at 0.3 is now used (recall 0.90). Only 2 sessions and 18 non-coral frames, so a rough estimate</td></tr>
+<tr><td>C1</td><td>Predicted coral labels against every human-labelled boat frame the model never trained on: 274 frames at 6 sites</td><td class="st ok">Done, re-run</td><td>At score 0.3: 92 % of coral frames found, 4 of 45 frames without coral wrongly counted (9 %); AUC 0.97. Raw scores give sand 0.1–0.3, so the 0/1 label at 0.3 stays. Hermitage (2 coral frames) and Aldabra (5) are too few to judge those sites</td></tr>
 <tr><td>C2</td><td>Boat frames look like usable seafloor views (St-Leu session 20231018 ASV-1_01, 8 frames)</td><td class="st ok">Passed</td><td>Camera straight down, seafloor sharp. Frames scored coral show coral heads; frames scored sand show only sand and rubble</td></tr>
 <tr><td>C3</td><td>Orthophoto usable (St-Leu flight 20231208 UAV-01_03)</td><td class="st ok">Passed</td><td>Already in UTM 40 S, 1.4 cm/px, 323 × 910 m. Clear water, coral heads visible. The 5.6 cm/px overview sits in the first 0.6 GB of the 2.1 GB file</td></tr>
 <tr><td>C4</td><td>Boat GPS tracks line up with the orthophoto</td><td class="st ok">Passed for one pair</td><td>Coral scores match visible coral best at zero shift (r = 0.48), within about 0.5 m. S6 checks every other map</td></tr>
-<tr><td>C5</td><td>Every chosen drone flight has an orthophoto on Zenodo</td><td class="st ok">Passed</td><td>All 49 flights at the five sites have one: UTM 40 S, 1.0–1.6 cm/px, in one Zenodo version each (not always the newest, so S1 searches all). Each file’s own outline shows St-Leu and Trou d’Eau fully covered; 10 flights hold no boat frame</td></tr>
+<tr><td>C5</td><td>Every chosen drone flight has an orthophoto on Zenodo</td><td class="st ok">Passed</td><td>All 49 flights at the five sites have one: UTM 40 S, 1.0–1.6 cm/px, in one Zenodo version each (not always the newest, so S1 searches all). Each file’s own outline shows St-Leu and Trou d’Eau fully covered; 10 flights hold no boat frame. Since extended to Étang-Salé (2 flights) and Aldabra (32 of 33, stored in <code>PROCESSED_DATA.zip</code>, UTM 38 S, 1.0–7.9 cm/px)</td></tr>
 <tr><td>C6</td><td>Depth raster sign and reference</td><td class="st ok">Done</td><td>Each frame’s depth is the raw echosounder range at that moment: the value to use. The corrected depth in the raster is the seafloor’s height above mean sea level, not a depth</td></tr>
 <tr><td>C7</td><td>GoPro field of view underwater, so the real footprint</td><td class="st ok">Done</td><td>Measured from seafloor motion between consecutive boat frames and the GPS step (78 pairs): 0.86·d along track × 1.39·d across, d = depth. Adopted 0.86 for the simulator (estimate was 0.78)</td></tr>
+<tr><td>C8</td><td>Which boat and drone data belong together: boat frames inside each orthophoto, by date gap</td><td class="st ok">Done</td><td>Boat days lie up to ~1.5 years from a flight, and the reef changed, so only boat sessions within 30 days are used. Matched by position, not site name (Aldabra’s names differ). Leaves 41 flights with ≥ 3 windows of 20 m (732 windows), 11 with ≥ 3 of 40 m (85)</td></tr>
 </tbody>
 </table>
 
@@ -191,12 +208,13 @@ footer{margin:48px 0 40px;color:var(--mute);font-size:14px}
 <li><b>What counts as coral:</b> decided 22 Dec 2026: every live-coral class and bleached coral at weight 1, dead coral and everything else at 0, combined with max.</li>
 <li><b>Unlabelled drone area:</b> decided: cut out of the map, so coral that never pays does not confuse the agent.</li>
 <li><b>Drone flights:</b> decided: each flight its own maps, used if its orthophoto holds at least 3 survey windows that are 80 % labelled (check C5).</li>
-<li><b>Splits:</b> train St-Leu, evaluate Trou d'Eau (proposed); add Hermitage, Tessier and La Saline now or later.</li>
-<li><b>Survey window</b> (env plan §12.2 E): 20 m with today’s battery (proposed) or 40 m with a 4× battery; sets the tile size.</li>
-<li><b>Synthetic block in data.yaml:</b> keep it, or remove it now that the simulator makes its own placeholder maps.</li>
-<li><b>Scores or labels for value:</b> decided: a 0/1 label at score 0.3, because raw scores pay for sand (check C1).</li>
+<li><b>Splits:</b> decided: every eligible flight is processed, and train and eval sites are chosen per experiment in <code>configs/splits.yaml</code>. First experiment: train St-Leu, evaluate Trou d'Eau and Hermitage separately.</li>
+<li><b>Boat–drone date gap:</b> decided: at most 30 days (<code>labels.max_days_from_flight</code>), because the reef changed between 2023 and 2025.</li>
+<li><b>Survey window:</b> decided: 20 m (<code>world.area_m</code> in env.yaml, changeable), with 50 m tiles. 40 m would have needed a 4× battery.</li>
+<li><b>Synthetic block in data.yaml:</b> decided: removed; the simulator’s own placeholder maps are the only generator.</li>
+<li><b>Scores or labels for value:</b> decided: a 0/1 label at score 0.3, because raw scores pay for sand. Re-checked on 274 frames from 6 sites: thresholds 0.25–0.40 do about equally well (0.35 marginally best), and 0.3 was kept (C1).</li>
 </ol>
-<footer>Full plan, sources, checks and milestones: <code>dreamerv3/boatsim/docs/boat_data_pipeline_plan.md</code>. Every value is in <code>boatsim/configs/data.yaml</code>.</footer>
+<footer>Full plan, sources, checks and milestones: <code>dreamerv3/boatsim/docs/boat_data_pipeline_plan.md</code>. All sites in detail: <code>docs/data_sites.md</code>; how to run things: <code>docs/README_data.md</code>. How maps are built: <code>boatsim/configs/data.yaml</code>; which sites train and evaluate: <code>boatsim/configs/splits.yaml</code>.</footer>
 </main>
 </body>
 </html>

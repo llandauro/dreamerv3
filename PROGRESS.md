@@ -110,19 +110,54 @@ Scripts, tables and images in [boatsim/docs/data_checks/](boatsim/docs/data_chec
   ≥ 3 windows ≥ 80 % labelled, in `data.yaml`; data plan §15, decision 3).
 - Side find: Zenodo keeps files in different versions, so S1 must search all of them.
 
+### 22 Dec 2026, late night: bleached coral counts as coral (`1e53356`)
+- Lara decided (data plan §15, decision 1): the agent explores bleached and live coral alike, so
+  `Bleached_coral` weight 1 in `data.yaml`. `Dead_coral` and every non-coral class (sand, rubble,
+  algae, rock) stay at 0.
+- C1 rerun with bleached counted as coral: unchanged at threshold 0.3 (recall 133/147, 2 of 18
+  no-coral frames wrongly counted).
+- Little effect at our sites: the model calls bleaching in 0 % of St-Leu frames and 1.3 % of Trou
+  d'Eau frames. Only 19 of 14,821 human-labelled frames show it (La Saline, St-Gilles), so its
+  accuracy here is unmeasured.
+- Dead coral stays 0 because the model calls it in about 28 % of frames, and 3 of the 18 no-coral
+  frames score ≥ 0.3: counting it would mostly pay for rubble.
+
+### 22 Dec 2026, night: all sites, splits per experiment, 20 m window (uncommitted)
+- **Reef changed 2023–2025**: boat sessions are used only within 30 days of a drone flight
+  (`labels.max_days_from_flight: 30`). Boat days were up to ~1.5 years from a flight.
+- **Process everything, choose per experiment** (Lara): the pipeline builds maps for every eligible
+  drone flight (`process.sites: all`; boat frames inside the orthophoto, matched by position and
+  date, not site name; `projection.crs: auto`). Train/eval sites are picked in the new
+  `boatsim/configs/splits.yaml` (named experiments, `active`, eval sets scored separately). The
+  simulator part is env plan §12.2 L (to build).
+- **Sites**: 7 usable areas: St-Leu, Trou d'Eau, Hermitage, Tessier, La Saline, Étang-Salé (new) in
+  Réunion and **Aldabra** (Seychelles, new: 32 orthophotos in `PROCESSED_DATA.zip`, boat and drone
+  in the same week, deeper water, C4/C7 not checked there). First experiment: train St-Leu,
+  eval Trou d'Eau + Hermitage. 41 of 84 flights hold ≥ 3 windows of 20 m (732 windows).
+  Recap: [boatsim/docs/data_sites.md](boatsim/docs/data_sites.md); how-to:
+  [boatsim/docs/README_data.md](boatsim/docs/README_data.md).
+- **Window 20 m** (Lara): `world.area_m: 20`, `coverage.cell_m: 0.0625` in `env.yaml`; two tests that
+  put the boat at (20, 20) now use the window centre (24 pass). Battery warning (300 % of the
+  window) until the depth footprint (§12.2 A) is built.
+- **`datasets.synthetic` removed** from `data.yaml` (Lara).
+- **C1 re-run on 274 human-labelled frames from 6 sites** (`check_c1_labels.py`): at 0.3 recall
+  0.92, 4/45 no-coral frames counted. A sweep put 0.25–0.40 within noise; Lara kept 0.3.
+
 ---
 
 ## Next steps
 
-1. **Commit the data-side work**: the Seatizen plan and `data.yaml` changes, and `docs/data_checks/` are not committed yet.
-2. **Pick the survey window size** (env plan §12.2 E): 20 m with today's battery, or 40 m with a
-   4× battery. Then a new simulator session builds env plan §12 (milestone 9).
-3. **Decide the data plan's open questions** (data plan §15):
-   - which coral classes count, and at what weight;
-   - whether to add the other sites to training;
-   - keep or remove `datasets.synthetic` in `data.yaml` (decision 7).
+1. **Commit the data-side work**: plans, `data.yaml`, `splits.yaml`, `env.yaml` (window), the test
+   fix and `docs/data_checks/` are not committed yet.
+2. **A new simulator session builds env plan §12** (milestone 9), including §12.2 L (the splits
+   file and eval sets scored separately). Window decided: 20 m.
+3. **Open data questions** (data plan §15): none left that block building. Later: whether to add
+   Tessier, La Saline, Étang-Salé to training (`reunion_more_train` in `splits.yaml`), and C4/C7 at
+   Aldabra before using it.
    - (decided: AMP2026 files deleted; value = `label` at threshold 0.3; unlabelled area `unmapped`;
-     drone flights by usable windows; footprint 0.86 × depth.)
+     drone flights by usable windows; footprint 0.86 × depth; coral = live + bleached;
+     30-day boat–drone limit; all eligible flights processed; splits per experiment; 20 m window;
+     synthetic block removed.)
 4. **Revisit the reward weights** after the placeholder maps get real coral density (env plan §12.2 I).
 5. **First Dreamer run** on procedural maps (env plan milestone 6): its learning curve should be
    clearly above random, then compare it with the lawnmower.
