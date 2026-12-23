@@ -82,7 +82,7 @@ Details live in the plans; this file only tracks what is done and what is next.
   - **C4 alignment:** passed for one pair: the boat's coral scores line up with the orthophoto at
     zero shift (within ±0.5 m).
   - C5–C7: done later that evening (next entry).
-- `boatsim/data/srt.py` and `registration.py` were written for AMP2026 and are not needed for Seatizen.
+- `boatsim/data/srt.py` and `registration.py` were written for AMP2026 and are not needed for Seatizen (deleted 22 Dec 2026).
 
 ### 22 Dec 2026, late: simulator changes for Seatizen planned (env plan §12, not built)
 - Measured the real boat from 177 Seatizen boat sessions: speed median 0.98 m/s (p99 1.41), turn
@@ -147,8 +147,7 @@ Scripts, tables and images in [boatsim/docs/data_checks/](boatsim/docs/data_chec
 
 ## Next steps
 
-1. **Commit the data-side work**: plans, `data.yaml`, `splits.yaml`, `env.yaml` (window), the test
-   fix and `docs/data_checks/` are not committed yet.
+1. **Push `boatsim-draft`** to the private repo when ready (data side committed as `5e38b61`, window as `7de9783`).
 2. **A new simulator session builds env plan §12** (milestone 9), including §12.2 L (the splits
    file and eval sets scored separately). Window decided: 20 m.
 3. **Open data questions** (data plan §15): none left that block building. Later: whether to add

@@ -12,8 +12,8 @@ this plan mentions is in `configs/data.yaml` (§8).
 **What already exists in the repo** (built by the simulator session): the simulator itself, including
 `boatsim/world.py` (`WorldMap`: loads and saves the §6 folder format), `boatsim/sources/folder.py`
 (reads map folders, selected by `maps.source: folder` in `env.yaml`) and `boatsim/config.py`. The
-pipeline writes folders that `world.py` already reads. `boatsim/data/srt.py` and
-`boatsim/data/registration.py` are AMP2026 drafts and are not used.
+pipeline writes folders that `world.py` already reads. The AMP2026 drafts
+(`boatsim/data/srt.py`, `registration.py`) were deleted on 22 Dec 2026.
 
 **Changed 22 Dec 2026 to follow the simulator's next step** (env plan §12, agreed with Lara): the
 simulator camera will follow the water depth under the boat, so maps are built at the drone's
@@ -345,7 +345,7 @@ writes the §6 folder; `depth` and `rgb.jpg` are added there by env plan §12.2 
 (the simulator's reader for these folders), `boatsim/config.py` (the simulator's `env.yaml` loader;
 reuse it for the camera keys if it fits).
 
-No longer needed: `data/srt.py`, `data/registration.py` (AMP2026 only; kept in the repo, unused).
+Deleted 22 Dec 2026: `data/srt.py`, `data/registration.py` (AMP2026 only, never committed).
 
 ## 10. Validation
 
