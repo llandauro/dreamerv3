@@ -197,3 +197,12 @@ Scripts, tables and images in [boatsim/docs/data_checks/](boatsim/docs/data_chec
    real camera's look and need no drone/boat alignment, but cover little area. Parked by Lara
    22 Dec 2026: stay with the drone orthophotos. First step if picked up: count how many boat
    sessions have one.
+
+## 23 Dec 2026: St-Leu tiles checked, first real DreamerV3 run (simulator session)
+- St-Leu tiles (292, 11 flights): all load and resolve in the `reunion_baseline` train split; overlap check with the Trou d'Eau eval maps passes. 290/292 give a survey window (the 2 misses are mostly unmapped 20250617 tiles, min_mapped_frac 0.8).
+- Per flight: coral median 0.18–0.96 of mapped; depth median 0.69–2.21 m (20231208_01_01 is deep, footprint up to 3.9 m). 20 tiles have no depth (all of 20250617, parts of 20250514/0519); the camera falls back to camera.footprint_m there.
+- Baselines on St-Leu train (40 eps): random 4.1 ± 12.8 (value 6 %), lawnmower 98.5 ± 76.1 (value 47 %).
+- New `splits.ready_eval_sets`: eval sets with no maps yet (Hermitage) are skipped with a warning by the DreamerV3 eval envs and the baselines; log keys still list every set. Test added.
+- Fixed a logging bug in embodied/run/train_eval.py: the per-eval-set loop variable shadowed the train metrics `agg`, so train losses were logged under epstats_eval_<set>.
+- dreamerv3/configs.yaml boat: replay.size 4e5 (~10 GB RAM at 24.6 KB/step; the default 5e6 would not fit in 30 GB).
+- Run: `--configs boat size12m --script train_eval`, logdir /var/tmp/landauro/logdir/boat/stleu_s12m_v1, about 28 env steps/s (1e6 steps in roughly 10 h).

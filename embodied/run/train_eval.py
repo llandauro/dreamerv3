@@ -141,8 +141,8 @@ def train_eval(
       driver_eval.reset(agent.init_policy)
       driver_eval(eval_policy, episodes=args.eval_eps)
       logger.add(eval_epstats.result(), prefix='epstats')
-      for name, agg in eval_set_epstats.items():
-        logger.add(agg.result(), prefix=f'epstats_eval_{name}')
+      for name, set_stats in eval_set_epstats.items():  # not `agg`: that is the train metrics
+        logger.add(set_stats.result(), prefix=f'epstats_eval_{name}')
       if len(replay_train):
         carry_report, mets = reportfn(carry_report, stream_report)
         logger.add(mets, prefix='report')

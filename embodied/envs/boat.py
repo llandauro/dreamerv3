@@ -7,6 +7,7 @@ splits: experiment name in boatsim/configs/splits.yaml ('' = its active one).
 Eval envs get eval_index from make_eval_env: env i evaluates the
 experiment's eval set i mod (number of sets), so every set is scored, and
 logged, on its own (env plan §12.2 L). Needs eval_envs >= number of sets.
+Sets with no maps on disk yet are skipped (splits.ready_eval_sets).
 """
 
 import pathlib
@@ -24,7 +25,7 @@ def Boat(task, env_config=None, data_config=None, seed=None, split='train',
   del task
   overrides = {'maps.folder.experiment': splits} if splits else None
   cfg = load_config(env_config or None, data_config or None, overrides)
-  sets = splits_mod.eval_set_names(cfg)
+  sets = splits_mod.ready_eval_sets(cfg)  # sets with no maps yet are skipped
   if split == 'eval' and sets and eval_index is not None:
     split = f'eval/{sets[int(eval_index) % len(sets)]}'
   if logdir:

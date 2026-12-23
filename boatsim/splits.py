@@ -76,6 +76,25 @@ def eval_set_names(cfg):
   return list(exp['eval']) if exp else []
 
 
+def ready_eval_sets(cfg):
+  """Eval sets that have at least one map on disk, in file order.
+
+  A set whose site is not processed yet (no maps) is left out with a warning,
+  so runs can start before every eval site exists; it joins once its maps do.
+  """
+  exp = experiment(cfg)
+  if not exp:
+    return []
+  root = resolve_path(cfg.maps.folder.root)
+  ready = [s for s, pats in exp['eval'].items() if resolve(root, pats)]
+  missing = [s for s in exp['eval'] if s not in ready]
+  if missing:
+    import warnings
+    warnings.warn(f'experiment {exp["name"]!r}: eval sets {missing} have no '
+                  f'maps under {root} yet and are skipped')
+  return ready
+
+
 def split_patterns(exp, split):
   if split == 'train':
     return exp['train']

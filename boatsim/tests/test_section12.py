@@ -298,3 +298,13 @@ def test_dreamer_logs_eval_sets_separately(tmp_path, maps_root):
   exp = yaml.safe_load(open(tmp_path / 'log' / 'boatsim' / 'experiment.yaml'))
   assert exp['experiment'] == 'base'
   assert exp['maps']['eval/herm'] == ['REU-HERMITAGE/f4_e2000_n100']
+
+
+def test_eval_set_without_maps_is_skipped(tmp_path, maps_root):
+  # A site not processed yet (no maps) must not crash the eval envs.
+  exp = {'base': {'train': ['REU-ST-LEU'],
+                  'eval': {'trou': ['REU-TROU-DEAU'], 'none': ['REU-NOT-BUILT']}}}
+  cfg = _splits_cfg(tmp_path, exp, 'base')
+  with pytest.warns(UserWarning, match='none'):
+    assert splits.ready_eval_sets(cfg) == ['trou']
+  assert splits.eval_set_names(cfg) == ['trou', 'none']  # log keys keep both

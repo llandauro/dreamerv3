@@ -202,6 +202,7 @@ boat:
   task: boat_survey
   logdir: /var/tmp/landauro/logdir/boat/{timestamp}   # local disk: the NFS home is shared and nearly full
   run: {steps: 1e6, envs: 8, train_ratio: 256, eval_envs: 4}
+  replay.size: 4e5   # [hardware] ~24.6 KB/step (two 64x64x3 images): 4e5 steps ~10 GB of the machine's 30 GB RAM; the default 5e6 would not fit
 
 multicpu:
   batch_size: 12

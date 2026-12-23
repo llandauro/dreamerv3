@@ -64,7 +64,7 @@ def main():
   over = {'maps.folder.experiment': args.splits} if args.splits else None
   cfg = load_config(args.env_config, overrides=over)
   episodes = args.episodes or cfg.baselines.episodes
-  sets = splits.eval_set_names(cfg)
+  sets = splits.ready_eval_sets(cfg)  # sets with no maps yet are skipped
   split_list = ([f'eval/{s}' for s in sets] if args.split == 'eval' and sets
                 else [args.split])
   results = {}
