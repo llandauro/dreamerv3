@@ -202,7 +202,12 @@ boat:
   task: boat_survey
   logdir: /var/tmp/landauro/logdir/boat/{timestamp}   # local disk: the NFS home is shared and nearly full
   run: {steps: 1e6, envs: 8, train_ratio: 256, eval_envs: 4}
-  replay.size: 4e5   # [hardware] ~24.6 KB/step (two 64x64x3 images): 4e5 steps ~10 GB of the machine's 30 GB RAM; the default 5e6 would not fit
+
+lowmem:
+  # Optional, add after boat: --configs boat size12m lowmem. Caps the replay buffer for machines with
+  # little RAM. [measured 23 Dec 2026] ~36 KB/step (two 64x64x3 images + the agent's latent state):
+  # 4e5 steps ~15 GB of this machine's 32 GB. Without it a 1e6-step run keeps every step (~36 GB).
+  replay.size: 4e5
 
 multicpu:
   batch_size: 12

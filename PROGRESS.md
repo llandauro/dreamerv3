@@ -198,11 +198,122 @@ Scripts, tables and images in [boatsim/docs/data_checks/](boatsim/docs/data_chec
    22 Dec 2026: stay with the drone orthophotos. First step if picked up: count how many boat
    sessions have one.
 
-## 23 Dec 2026: St-Leu tiles checked, first real DreamerV3 run (simulator session)
-- St-Leu tiles (292, 11 flights): all load and resolve in the `reunion_baseline` train split; overlap check with the Trou d'Eau eval maps passes. 290/292 give a survey window (the 2 misses are mostly unmapped 20250617 tiles, min_mapped_frac 0.8).
-- Per flight: coral median 0.18–0.96 of mapped; depth median 0.69–2.21 m (20231208_01_01 is deep, footprint up to 3.9 m). 20 tiles have no depth (all of 20250617, parts of 20250514/0519); the camera falls back to camera.footprint_m there.
-- Baselines on St-Leu train (40 eps): random 4.1 ± 12.8 (value 6 %), lawnmower 98.5 ± 76.1 (value 47 %).
-- New `splits.ready_eval_sets`: eval sets with no maps yet (Hermitage) are skipped with a warning by the DreamerV3 eval envs and the baselines; log keys still list every set. Test added.
-- Fixed a logging bug in embodied/run/train_eval.py: the per-eval-set loop variable shadowed the train metrics `agg`, so train losses were logged under epstats_eval_<set>.
-- dreamerv3/configs.yaml boat: replay.size 4e5 (~10 GB RAM at 24.6 KB/step; the default 5e6 would not fit in 30 GB).
-- Run: `--configs boat size12m --script train_eval`, logdir /var/tmp/landauro/logdir/boat/stleu_s12m_v1, about 28 env steps/s (1e6 steps in roughly 10 h).
+## 23 Dec 2026: first DreamerV3 run on real Seatizen maps (simulator session)
+
+Everything needed for the report about this run. Run folder (local disk, not in git):
+`/var/tmp/landauro/logdir/boat/stleu_s12m_v1`.
+
+### Maps
+- Experiment `reunion_baseline` (boatsim/configs/splits.yaml): **train** on St-Leu
+  (REU-ST-LEU, 292 tiles of 25 × 25 m from 11 drone flights, 2023–2025), **eval** on
+  Trou d'Eau (REU-TROU-DEAU, 49 tiles, 1 flight). Hermitage (second eval set) has no tiles
+  yet and is skipped automatically (`splits.ready_eval_sets`). The train/eval overlap check
+  passes: no reef is in both.
+- All tiles at 1.5 cm/px, EPSG:32740. Checked through the simulator's own loader: 290/292
+  St-Leu tiles give a 20 × 20 m survey window (the 2 misses are mostly unmapped 2025-06-17
+  tiles; `world.min_mapped_frac` 0.8). Per flight, coral (value > 0.5) is 18–96 % of the
+  mapped area (median 53 %), median depth 0.69–2.21 m (overall 1.06 m), camera footprint
+  0.32–3.89 m. 20 tiles have no depth (those boat sessions recorded no echosounder data, per
+  the data session); the camera uses the fixed 1 m footprint there.
+  Per-tile table: `<run>/eval/stleu_tile_check.csv`.
+- 5 St-Leu flights have an unclear drone alignment (`align_peak_unclear`, kept at zero
+  shift). All 5 are train-only, so they do not affect the eval scores.
+
+### Training setup
+- Command: `python dreamerv3/main.py --configs boat size12m --script train_eval --logdir <run>`
+  (resumed twice in the same logdir, see below).
+- DreamerV3 `size12m` (RSSM deter 2048, hidden 256, 32 × 16 classes; encoder depth 16,
+  units 256; lr 4e-5), batch 16 × 64, train_ratio 256, 8 train envs, 4 eval envs (all on
+  Trou d'Eau while Hermitage has no maps), 1 eval episode per env every 300 s, seed 0,
+  1e6 env steps.
+- Simulator (full copy in `<run>/boatsim/config.yaml`): 20 × 20 m survey area, 64 × 64 camera
+  image + 64 × 64 coverage image + GPS, heading, velocity, battery. Camera footprint
+  follows depth (0.86 × depth, clipped 0.3–4 m). Reward: coral value newly seen (per m²),
+  minus energy (0.01), outside-area (0.1) and exit (5) penalties; unmapped penalty 0.
+  Episodes end on empty battery, exiting the area, or 1000 steps.
+- Hardware: 1 × RTX 3090 (24 GB), 32 GB RAM + 30 GB swap, 12 CPUs, shared machine.
+  Wall-clock: about 10.5 h (23 Dec 00:16 → 10:52), 25–36 env steps/s.
+
+### Replay memory and the two restarts
+- A replay step takes about **36 KB** in RAM (two 64 × 64 × 3 images plus the agent's saved
+  latent state); my first estimate of 24.6 KB counted only the observations.
+- Part 1 (steps 0 → 131k): replay capped at 4e5 steps. Nothing was dropped (131k < 4e5).
+- Part 2 (131k → 955k): resumed from the 01:22 checkpoint with the full replay (5e6, Lara).
+  At 955k the replay held 35 GB; RAM and swap were almost full and the machine was swapping
+  heavily.
+- Part 3 (955k → 1e6): resumed from the 10:12 checkpoint with `--replay.size 950000` (Lara),
+  so the last 5 % replaced the oldest steps.
+- Each restart loaded the weights, step counter and replay from the checkpoint; metrics.jsonl
+  is continuous (3406 rows, step 0 → 999,809, no gaps). Configs of the parts:
+  `config_lowmem_until_resume.yaml`, `config_fullreplay_until_cap.yaml`, `config.yaml`.
+  Console logs: `stdout_part2.log`, `stdout.log`; the part-1 console log was overwritten
+  during the first restart (startup lines only), its metrics are complete.
+- To train without restarts on this machine, use the `lowmem` preset (replay 4e5, about
+  15 GB) or a machine with ≥ 64 GB RAM.
+
+### Learning curve (means per 100k-step bin, from metrics.jsonl)
+
+| Steps | Train score | Train value found | Train ep. length | Eval score (Trou d'Eau) | Eval value found | Eval ep. length |
+|---|---|---|---|---|---|---|
+| 0–100k | 26.7 | 0.18 | 153 | 16.4 | 0.13 | 119 |
+| 100–200k | 71.4 | 0.38 | 287 | 23.0 | 0.16 | 173 |
+| 200–300k | 106 | 0.51 | 501 | 92.5 | 0.41 | 384 |
+| 300–400k | 98.9 | 0.49 | 399 | 67.5 | 0.38 | 339 |
+| 400–500k | 117 | 0.54 | 375 | 79.3 | 0.40 | 310 |
+| 500–600k | 112 | 0.52 | 394 | 75.3 | 0.46 | 336 |
+| 600–700k | 96.6 | 0.50 | 399 | 78.4 | 0.43 | 350 |
+| 700–800k | 102 | 0.51 | 378 | 93.6 | 0.43 | 338 |
+| 800–900k | 104 | 0.52 | 401 | 91.6 | 0.53 | 363 |
+| 900k–1M | 103 | 0.53 | 397 | 78.5 | 0.49 | 366 |
+
+Eval bins hold only 10–19 episodes each (noisy). Training learns fast up to about 250k
+steps, then levels off. The St-Leu baselines (40 episodes, `boatsim.tools.baselines --split
+train`): random 4.1 ± 12.8 (value 0.06), lawnmower 98.5 ± 76.1 (value 0.47).
+Value found = share of the survey area's total coral value the camera has seen.
+
+### Final evaluation (Trou d'Eau, held-out)
+- Checkpoint `ckpt/20261223T104841F369188` (last one saved, about step 993k; the script
+  does not save at the very end). 40 episodes per policy. **Paired:** episode i of every
+  policy resets with seed 12345 + i, so all three survey the same 40 windows (28 different
+  tiles) from the same start poses.
+- Command: `PYTHONPATH=. .venv/bin/python -m boatsim.tools.eval_checkpoint <run>
+  --split eval/trou_deau --episodes 40`. Results with every episode:
+  `<run>/eval/eval_trou_deau_40eps.json`.
+
+| Policy | Return | Value found | Coverage | Episode length | Episode ends |
+|---|---|---|---|---|---|
+| Random | −0.5 ± 6.9 | 0.033 ± 0.023 | 0.039 | 37 | exited 40/40 |
+| Lawnmower | 51.2 ± 39.0 | 0.367 ± 0.112 | 0.371 | 294 | battery 40/40 |
+| **DreamerV3** | **75.6 ± 49.6** | **0.473 ± 0.106** | **0.459** | 372 | battery 40/40 |
+
+(mean ± std over episodes)
+
+- Paired differences, DreamerV3 − lawnmower (mean ± standard error, 40 pairs):
+  return +24.4 ± 2.7 (better in 39/40), value found +0.106 ± 0.014 (36/40),
+  coverage +0.088 ± 0.005 (40/40).
+- DreamerV3 finds about 29 % more coral value than the lawnmower on a site it never trained
+  on, and makes the battery last longer (372 vs 294 steps). It always ends on battery, never
+  by leaving the area.
+- Returns vary a lot between windows because they count absolute coral value (coral-poor
+  windows give low returns for every policy).
+- These Trou d'Eau baseline numbers differ from the earlier 30-episode ones (lawnmower 70.9)
+  because the windows differ: the earlier run drew them from one continuing random stream.
+
+### Code changes from this work (simulator session)
+- `splits.ready_eval_sets`: eval envs and the baselines skip eval sets that have no maps yet;
+  log keys still list every set. Test added. (commit 2ba5020)
+- Fixed a logging bug in `embodied/run/train_eval.py`: the per-eval-set loop variable
+  shadowed the train metrics `agg`, so train losses were logged under
+  epstats_eval_<set> (2ba5020). Fixed before this run's logs started.
+- `dreamerv3/configs.yaml`: optional `lowmem` preset (replay.size 4e5) instead of a fixed cap
+  in `boat` (Lara, 23 Dec). Not committed yet.
+- New `boatsim/tools/eval_checkpoint.py`: the paired checkpoint-vs-baselines evaluation
+  above. Not committed yet.
+
+### Open points
+- Hermitage eval set: needs the remaining 24 flights built (waiting for Lara's OK to the
+  data session).
+- Depth for the 20 tiles without echosounder data: only possible from other St-Leu dates
+  (data session option `depth.source: raster`, Lara's decision).
+- Only one seed so far; a report claim of "better than lawnmower" would be stronger with
+  2–3 training seeds.
