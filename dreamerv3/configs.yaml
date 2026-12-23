@@ -200,6 +200,7 @@ boat:
   # DreamerV3 training settings for BoatSim (boatsim/docs/boat_env_plan.md §6).
   # Simulator settings are in boatsim/configs/env.yaml, not here.
   task: boat_survey
+  logdir: /var/tmp/landauro/logdir/boat/{timestamp}   # local disk: the NFS home is shared and nearly full
   run: {steps: 1e6, envs: 8, train_ratio: 256, eval_envs: 4}
 
 multicpu:

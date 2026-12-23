@@ -11,7 +11,7 @@ memory, the default while the data pipeline is being changed), `folder` (process
 any pipeline, [boat_data_pipeline_plan.md](boat_data_pipeline_plan.md) §5), and your own
 `module:Class` for a new dataset. The simulator never reads raw data.
 
-Written 22 Dec 2026, against the DreamerV3 checkout at `~/landauro/dreamerv3` (commit `e01491f`).
+Written 22 Dec 2026, against the DreamerV3 checkout at `~/dreamerv3` (commit `e01491f`).
 
 **Status (22 Dec 2026): milestones 0–4 built and tested on placeholder maps; baseline and play tools
 built (§9).** Lara asked for the simulator to go ahead while she changes datasets, with the data
@@ -389,8 +389,8 @@ boat:                      # DreamerV3 training hyperparameters for BoatSim
 ```
 Run:
 ```bash
-python dreamerv3/main.py --configs boat debug --logdir ~/logdir/boat_debug   # smoke, CPU
-python dreamerv3/main.py --configs boat size12m --logdir ~/logdir/boat_s12m  # first real run
+python dreamerv3/main.py --configs boat debug --logdir /var/tmp/landauro/logdir/boat_debug   # smoke, CPU
+python dreamerv3/main.py --configs boat size12m --logdir /var/tmp/landauro/logdir/boat_s12m  # first real run
 ```
 `use_seed: True` makes `make_env` pass a different seed to each parallel env (`main.py:241`).
 Training runs on this machine's RTX 3090 (24 GB), confirmed 22 Dec 2026. Model size, envs and
@@ -636,7 +636,7 @@ The camera today sees 4 m × 4 m = 16 m². The real boat sees about 1 m², rough
 
 **K. Housekeeping in `env.yaml` and this plan**
 - The source-tag header still describes AMP2026. `[data]` now means Seatizen (data plan or §12.1).
-- `maps.folder.root` → `~/landauro/boatsim_data/processed/seatizen`; `splits` →
+- `maps.folder.root` → `/var/tmp/landauro/data/boatsim/processed/seatizen`; `splits` →
   `train: ['REU-ST-LEU/*']`, `eval: ['REU-TROU-DEAU/*']`.
 - The `max_speed` comment and §1c point to the deleted "data plan §13.1" (`gps_noise_m` is fixed).
 - The `world.area_m` comment cites AMP2026 flight sizes.

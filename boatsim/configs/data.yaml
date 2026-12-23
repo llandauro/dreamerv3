@@ -16,8 +16,10 @@
 # named), [estimate] not checked against data, [design] a choice about the task or the code.
 
 paths:
-  processed_dir: ~/landauro/boatsim_data/processed   # finished maps and boat-footage outputs
-  raw_dir: /tmp/boatsim_raw                          # fetched raw files (local disk); prepare --clean-raw empties it
+  # Local disk, not the shared NFS home (nearly full) nor /tmp (wiped at boot) [design].
+  # /var/tmp is not backed up: anything in it can be fetched or rebuilt again.
+  processed_dir: /var/tmp/landauro/data/boatsim/processed   # finished maps and boat-footage outputs
+  raw_dir: /var/tmp/landauro/data/boatsim/raw               # fetched raw files; prepare --clean-raw empties it
 
 output:
   preview_px: 1024            # longest side of preview.jpg
@@ -25,7 +27,7 @@ output:
   preview_value_opacity: 0.55 # how strongly value is drawn over the image in the preview
   preview_unmapped_grey: 20   # grey level (0-255) for unmapped area in the preview
   rgb_format: jpg             # jpg | png for the map image [design]: jpg ~5x smaller at 1.5 cm/px;
-                              # the home disk has ~8 GB free. Simulator support: env plan §12.2 J
+                              # keeps the local-disk maps small. Simulator support: env plan §12.2 J
   rgb_jpeg_quality: 90
 
 datasets:
@@ -39,7 +41,7 @@ datasets:
       min_interval_s: 1.0             # wait between API requests [design]; Zenodo once answered 403
       retries: 5
       backoff_s: 30.0                 # first retry wait, doubled each time
-      cache_dir: ~/landauro/boatsim_data/zenodo_cache   # API answers and the index (small)
+      cache_dir: /var/tmp/landauro/data/boatsim/zenodo_cache   # API answers and the index (small)
 
     sites:                            # site code in session names -> role
       REU-ST-LEU: train

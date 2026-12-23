@@ -286,7 +286,7 @@ Which maps the simulator uses is chosen in `env.yaml` (`maps.source: folder` and
 
 Commands (to build):
 ```bash
-cd ~/landauro/dreamerv3
+cd ~/dreamerv3
 .venv/bin/python -m boatsim.data.prepare                           # every site in data.yaml
 .venv/bin/python -m boatsim.data.prepare --sites REU-TROU-DEAU
 .venv/bin/python -m boatsim.data.prepare --only-value              # recompute value layers from cached labels
@@ -396,7 +396,7 @@ frames are downloaded, not whole 2 GB zips. Settings: `datasets.seatizen.boat_fr
 Moved to env plan §12 on 22 Dec 2026, where the next simulator session picks it up: footprint from
 depth, depth layer, map resolution, reward per m², window size, unlabelled area, dynamics and GPS
 values, `rgb.jpg`, and the `env.yaml` settings for `maps.source: folder` (root
-`~/landauro/boatsim_data/processed/seatizen`, train `REU-ST-LEU/*`, eval `REU-TROU-DEAU/*`).
+`/var/tmp/landauro/data/boatsim/processed/seatizen`, train `REU-ST-LEU/*`, eval `REU-TROU-DEAU/*`).
 
 ## 15. Decisions needed from you
 
