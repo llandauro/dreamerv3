@@ -1,3 +1,81 @@
+# BoatSim: surveying coral reefs with DreamerV3
+
+This fork adds **BoatSim**, a lightweight top-down simulator in which a survey
+boat with a downward camera, GPS and a limited battery explores a coral reef.
+The boat is rewarded for each square metre of coral it sees for the first time.
+The maps are built from real data in the Seatizen Atlas (Ifremer, CC BY 4.0):
+drone orthophotos give the seafloor image, and a survey boat's frames and
+echosounder over the same lagoons give the coral labels and the depth.
+
+## Setup
+
+Python 3.11 is recommended. The requirements include the BoatSim packages.
+
+```sh
+pip install -U -r requirements.txt
+python -m pytest boatsim/tests   # uses generated maps; no download needed
+```
+
+Data and log paths default to `/var/tmp/landauro/...`. Change them for your
+machine in `boatsim/configs/data.yaml` (`paths` and `cache_dir`),
+`boatsim/configs/env.yaml` (`maps.folder.root`) and the `boat` block of
+`dreamerv3/configs.yaml` (`logdir`).
+
+## Build the maps, train and evaluate
+
+The maps are not in this repository. The pipeline downloads the source data
+from Zenodo, which takes several hours and many gigabytes for all sites.
+
+```sh
+# Build maps for one site, or leave out --sites for every eligible drone flight
+python -m boatsim.data.prepare --sites REU-TROU-DEAU
+
+# Random and lawnmower baselines on the evaluation maps
+python -m boatsim.tools.baselines --split eval
+
+# Train (needs the training sites listed in boatsim/configs/splits.yaml)
+python dreamerv3/main.py --configs boat size12m --script train_eval --logdir LOGDIR
+
+# Compare the trained agent with the baselines on the same survey windows
+python -m boatsim.tools.eval_checkpoint LOGDIR --split eval/trou_deau --episodes 40
+```
+
+Add `lowmem` after `size12m` on machines with little RAM.
+
+## First results
+
+Trained on one lagoon (St-Leu) for one million steps and tested on another it
+never saw (Trou d'Eau). Averages over the same 40 survey windows, from a single
+training run:
+
+| Policy | Coral found | Area covered |
+|---|---|---|
+| Random | 3% | 4% |
+| Lawnmower, full speed | 37% | 37% |
+| DreamerV3 | 47% | 46% |
+| Lawnmower, half speed | 75% | 76% |
+
+DreamerV3 beats the full-speed lawnmower by covering the area more efficiently,
+not by seeking out coral. Because driving slowly saves battery, a half-speed
+lawnmower finds more than either.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `boatsim/` | Simulator: dynamics, camera, sensors, coverage, reward |
+| `boatsim/configs/` | All settings: simulator, data pipeline, train/eval sites |
+| `boatsim/data/` | Pipeline from Seatizen data to simulator maps |
+| `boatsim/tools/` | Baselines, checkpoint evaluation, episode videos |
+| `embodied/envs/boat.py` | Connects BoatSim to DreamerV3 |
+| [Data guide](boatsim/docs/README_data.md), [sites](boatsim/docs/data_sites.md) | Building maps, choosing sites, adding other data |
+| [Simulator plan](boatsim/docs/boat_env_plan.md), [data plan](boatsim/docs/boat_data_pipeline_plan.md) | Design decisions and where each value comes from |
+| [Simulator diagram](boatsim/docs/boat_env_architecture.html), [data diagram](boatsim/docs/boat_data_pipeline.html) | Download and open in a browser |
+
+The original DreamerV3 README follows.
+
+---
+
 # Mastering Diverse Domains through World Models
 
 A reimplementation of [DreamerV3][paper], a scalable and general reinforcement

@@ -17,3 +17,17 @@ optax
 portal>=3.5.0
 scope>=0.4.4
 tqdm
+
+# BoatSim (boatsim/): simulator, data pipeline, tests
+affine
+gym==0.26.2
+matplotlib
+pandas<3
+pillow
+pyarrow<18
+pytest
+pyyaml
+rasterio
+requests
+ruamel.yaml
+scipy
