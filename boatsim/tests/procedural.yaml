@@ -1,0 +1,37 @@
+# Placeholder seafloor maps for tests and runs without data (boatsim/sources/procedural.py).
+#
+# Moved out of env.yaml on 22 Dec 2026 when the simulator switched to the real Seatizen maps
+# (maps.source: folder); decided by Lara. Merged over env.yaml with
+#   load_config(merge=['boatsim/tests/procedural.yaml'])
+# which tests/conftest.py does. Tuned to look like the real sites (env plan §12.2 I).
+
+maps:
+  source: procedural
+  procedural:                 # placeholder generator [design], so the simulator runs before any data
+                              # exists (first copied from data.yaml datasets.synthetic, removed 22 Dec 2026)
+    maps: {train: 64, eval: 8}
+    seed: 0                   # train maps use seeds seed..seed+N-1
+    eval_seed_offset: 100000  # eval maps use seeds from here, never overlapping train
+    size_m: 40.0              # side of each square map; must exceed world.area_m [design]: a rotated 20 m
+                              # window fits, and a map is generated in ~1 s at 1.5 cm/px (env plan §12.2 B)
+    m_per_px: 0.015           # map resolution like the Seatizen maps (data.yaml projection.m_per_px) [design];
+                              # null = the camera's spacing (camera.footprint_m / size_px)
+    depth_range_m: [0.4, 3.0] # smooth placeholder water depth [design, env plan §12.2 C: p10-p90 across sites]
+    depth_scale_m: 8.0        # size of depth features [design]
+    sand_rgb: [194, 178, 140]
+    water_tint_rgb: [40, 150, 160]
+    water_tint: 0.35
+    texture_scales_m: [0.3, 1.5, 6.0]
+    texture_strength: 0.18
+    clusters_per_100m2: 2.5   # with the shares below: ~40 % coral of the mapped area (8 maps 0.34-0.55)
+                              # [data: env plan §12.2 I, 24-55 % of real boat frames show coral]. Was 0.25 (~4 %)
+    blobs_per_cluster: [3, 9]
+    blob_radius_m: [0.6, 2.5]
+    cluster_spread_m: 5.0
+    classes:                  # name: rgb, value, share of blobs
+      live_coral: {rgb: [170, 90, 60],  value: 1.0, share: 0.7}
+      dead_coral: {rgb: [215, 210, 200], value: 0.0, share: 0.18}
+      algae:      {rgb: [95, 110, 55],  value: 0.0, share: 0.12}
+    color_jitter: 25
+    unmapped_holes: 20        # unmapped discs per map, like unlabelled gaps on real maps: ~15 % of a window
+    hole_radius_m: [1.0, 3.0] # [design, env plan §12.2 I: 10-20 % with min_mapped_frac 0.8]

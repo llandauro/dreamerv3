@@ -1,0 +1,194 @@
+# BoatSim data processing hyperparameters.
+#
+# Every number the map-building pipeline uses is here; the code has none of its
+# own. Active dataset: Seatizen Atlas (the earlier AMP2026 settings were
+# removed on 22 Dec 2026). To experiment: copy this file, edit the
+# copy, and run
+#   .venv/bin/python -m boatsim.data.prepare --data-config path/to/my_data.yaml
+# Environment settings live in env.yaml. prepare also reads env.yaml (--env-config)
+# for the survey window keys (world.area_m, min_mapped_frac, hard_boundary_m) used to size
+# and check tiles. The map resolution is set here (projection.m_per_px), no longer derived
+# from the camera (22 Dec 2026, env plan §12.2 B).
+#
+# Units: metres, seconds, radians unless the key says otherwise (_deg, _px, ...).
+#
+# Source tags, as in env.yaml: [data: ...] measured from the dataset (check or plan section
+# named), [estimate] not checked against data, [design] a choice about the task or the code.
+
+paths:
+  # Local disk, not the shared NFS home (nearly full) nor /tmp (wiped at boot) [design].
+  # /var/tmp is not backed up: anything in it can be fetched or rebuilt again.
+  processed_dir: /var/tmp/landauro/data/boatsim/processed   # finished maps and boat-footage outputs
+  raw_dir: /var/tmp/landauro/data/boatsim/raw               # fetched raw files; prepare --clean-raw empties it
+  work_dir: /var/tmp/landauro/data/boatsim/work             # pipeline working files: frame tables (S2), outlines,
+                                                            # alignment, per-tile imaged masks (for --only-value)
+
+output:
+  preview_px: 1024            # longest side of preview.jpg
+  preview_jpeg_quality: 85
+  preview_value_opacity: 0.55 # how strongly value is drawn over the image in the preview
+  preview_unmapped_grey: 20   # grey level (0-255) for unmapped area in the preview
+  rgb_format: jpg             # jpg | png for the map image [design]: jpg ~5x smaller at 1.5 cm/px;
+                              # keeps the local-disk maps small. Read and written by boatsim/world.py (env plan §12.2 J)
+  rgb_jpeg_quality: 90
+  preview_track_rgb: [255, 255, 0]  # boat frame positions drawn on preview.jpg (S9)
+
+datasets:
+
+  seatizen:                         # Seatizen Atlas (Ifremer), CC BY 4.0. Plan: docs/boat_data_pipeline_plan.md
+    zenodo:
+      api: https://zenodo.org/api/records
+      index_record: 18211765          # Atlas record v1.2.6 (Jan 2026) holding session_doi.csv
+      index_file: session_doi.csv
+      user_agent: boatsim-data/0.1    # Zenodo refuses requests without one
+      min_interval_s: 1.0             # wait between API requests [design]; Zenodo once answered 403
+      retries: 5
+      backoff_s: 30.0                 # first retry wait, doubled each time
+      timeout_s: 120                  # per request (connect and each read)
+      chunk_mb: 8                     # read size while streaming an orthophoto
+      images_file: metadata_images.parquet                 # Atlas index: GPS + fix of every frame (S1 pairing)
+      predictions_file: metadata_multilabel_predictions.parquet  # Atlas 0/1 predictions (S1: drop Useless/Blurred)
+      cache_dir: /var/tmp/landauro/data/boatsim/zenodo_cache   # API answers and the index (small)
+
+    process:                          # S1: which drone flights become maps. This file does NOT say which
+                                      # maps train or evaluate: that is configs/splits.yaml (per experiment)
+      sites: all                      # all: every drone flight in the Atlas with an orthophoto and usable
+                                      # boat frames inside it, matched by position and date, not by site
+                                      # name (data plan S1) | a list of drone site codes, e.g. [REU-ST-LEU]
+                                      # [design] Lara, 22 Dec 2026: process every eligible pair, choose
+                                      # splits per experiment. Eligible today: docs/data_sites.md
+      exclude: []                     # drone site codes or flight names to skip
+    boat_platform: ASV
+    drone_platform: UAV
+    boat_files:
+      metadata_zip: METADATA.zip      # per boat session: predictions_scores_gps.csv + metadata.csv (S2)
+    drone_files:
+      orthophoto:                     # where a drone flight's orthophoto sits, tried in order [data: check C5]
+        - {zip: PROCESSED_DATA_PHOTOGRAMMETRY.zip, member: odm_orthophoto/odm_orthophoto.tif}             # Reunion
+        - {zip: PROCESSED_DATA.zip, member: PHOTOGRAMMETRY/odm_orthophoto/odm_orthophoto.tif}             # Aldabra
+      outline_fetch_mb: [6, 24, 64]   # start of the orthophoto fetched for header + smallest overview [data: C5, ~6 MB]
+    drone_flights:                    # which drone flights become maps
+      mode: windows                   # windows: every flight whose orthophoto holds >= min_windows usable
+                                      # survey windows | list: only the names below
+                                      # [data: check C5] decided by Lara 22 Dec 2026; replaces "share of
+                                      # boat frames >= 25 %", which dropped St-Leu's southern reef
+      min_windows: 3                  # windows of world.area_m (env.yaml), non-overlapping [design]
+      window_labelled_frac: 0.8       # labelled share a window needs to count [design, env plan §12.2 F]
+      list: []                        # e.g. [20231204_REU-TROU-DEAU_UAV-01_01]
+      grid_m: 0.5                     # grid for counting labelled windows in S1 [design, as data_checks/check_pairs.py]
+
+    labels:                           # S2: which boat frames are used
+      allowed_fix: [1, 2]             # GPS fix quality: 1 fixed, 2 float, 5 single [design]
+      max_gps_sigma_m: 0.10           # receiver sigma per axis (GPSsde, GPSsdn) [design]
+      max_useless_score: 0.5          # drop frames the model scores as Useless or Blurred above this
+      max_days_from_flight: 30        # only boat sessions within 30 days of the drone flight: the reef changed
+                                      # 2023-2025. Decided by Lara 22 Dec 2026; 30 is [estimate]. null = any date
+                                      # [data: data_checks/pairs.csv, docs/data_sites.md]
+
+    projection:                       # S5
+      crs: auto                       # auto: the orthophoto's own UTM zone (Reunion EPSG:32740, Aldabra
+                                      # EPSG:32738 [data: data_checks/pairs.csv]) | an EPSG code for all.
+                                      # Every map is north up in its frame; meta.yaml records the CRS
+      m_per_px: 0.015                 # map resolution [design]: the orthophoto checked is 1.4 cm/px
+                                      # [data: check C3]; 64 camera px x 1.5 cm = 0.96 m, about
+                                      # St-Leu's median footprint [estimate: env plan §12.1]
+      ortho_resampling: average       # orthophoto -> m_per_px
+      max_native_ratio: 1.5           # flag a flight whose orthophoto is coarser than this x m_per_px [design]
+
+    depth:                            # S3: water depth, sets the simulator's camera footprint
+      source: frames                  # frames: raw echosounder depth stored with each frame (GPSAltitude,
+                                      #   m below the boat) [data: check C6], what the camera had
+                                      # raster: session bathy raster = Depth_corr, seafloor elevation
+                                      #   above the RAR07 geoid, not a depth [data: check C6]
+      splat_sigma_m: 1.0              # spread of one frame's depth [estimate]; known area = value's
+      raster_merge: median            # source raster only: where several sessions' rasters overlap
+      valid_m: [0.1, 40.0]            # depths outside this are treated as unknown [design]; sites 0.2-5.3 m p10-p90
+
+    align:                            # S6: drone vs boat shift
+      search_m: 10.0                  # try shifts up to this far in each direction
+      step_m: 0.25
+      min_peak_ratio: 1.5             # best shift must beat the second-best peak by this factor
+      max_shift_m: 5.0                # larger shifts are not applied; the map is flagged
+      grid_m: 0.1                     # resolution of the drone image used for the search [design]
+      background_m: 5.0               # local background = median over this [data: check C4 method]
+      background_grid_m: 0.5          # grid the median is taken on (speed) [design]
+      blur_m: 0.7                     # Gaussian sigma of the difference map [data: check C4 method]
+      peak_exclusion_m: 1.5           # second peak = highest other local maximum farther than this
+                                      # from the best [design]; C4: r 0.48 at 0, ~0.1 at 1.5 m [data: C4]
+      min_frames: 200                 # fewer usable frames: no alignment, flight flagged [design]
+      max_frames: 5000                # random subset used for the search (speed) [design]
+      seed: 0
+
+    value:                            # S7: what counts as coral (plan section 7)
+      # A frame's coral score = combine (below) of its weighted class scores. With use: label,
+      # the frame is worth 1 if that score >= label_threshold, else 0.
+      use: label                      # label: 0/1 at label_threshold | score: raw model probability
+                                      # [data: check C1, data plan §2b] raw scores give frames without
+                                      # coral 0.1-0.3 (median 0.11, max 0.36), so the agent would be
+                                      # paid for sand; a 0/1 label avoids that
+      label_threshold: 0.3            # [data: check C1, re-run 22 Dec 2026] on all 274 human-labelled
+                                      # boat frames the model never trained on (6 sites): recall 0.92,
+                                      # 4/45 no-coral frames wrongly counted (9 %). At 0.5: recall 0.77,
+                                      # 1/45; at 0.2: 0.96, 10/45. Hermitage (2 coral frames) and Aldabra
+                                      # (5) are too few to judge those sites (data_checks/check_c1_labels.py).
+                                      # A sweep put 0.25-0.40 within noise (0.35 marginally best); Lara kept
+                                      # 0.3 on 22 Dec 2026
+      combine: max                    # max | sum (clipped at 1)
+      classes:                        # class name in predictions_scores_gps.csv: weight
+        Acropore_branched: 1.0
+        Acropore_digitised: 1.0
+        Acropore_sub_massive: 1.0
+        Acropore_tabular: 1.0
+        No_acropore_encrusting: 1.0
+        No_acropore_foliaceous: 1.0
+        No_acropore_massive: 1.0
+        No_acropore_solitary: 1.0
+        No_acropore_sub_massive: 1.0
+        Millepore: 1.0
+        Living_coral: 1.0
+        Bleached_coral: 1.0           # [design] decided by Lara 22 Dec 2026: explore bleached and live
+                                      # coral alike. [data: C1 rerun] unchanged 133/147, 2/18; rarely
+                                      # predicted (St-Leu 0 %, Trou d'Eau 1.3 % of frames)
+        Dead_coral: 0.0               # [data] predicted in ~28 % of frames and >= 0.3 on 3/18 no-coral
+                                      # frames: would pay for rubble. Every class not listed has weight 0
+      splat_sigma_m: 0.5              # spread of one frame's value [estimate]: a frame sees ~1-2 m
+      max_gap_m: 1.5                  # farther than this from a kept frame = no label
+      grid_m: 0.05                    # grid the spreading runs on, then interpolated to m_per_px [design]:
+                                      # 10x finer than splat_sigma_m
+      unknown_as: unmapped            # unmapped: cut from mask | zero: keep the picture, value 0
+                                      # [design] decided by Lara 22 Dec 2026: unlabelled coral that
+                                      # never pays would confuse the agent (data plan §7)
+
+    tiles:                            # S8
+      size_m: 50.0                    # side of one map tile [design]. Must be >= (world.area_m +
+                                      # 2 * hard_boundary_m + largest footprint) * sqrt(2): 50 m for a
+                                      # 20 m window, 80 m for 40 m. Window decided 20 m (Lara, 22 Dec 2026, env plan §12.2 E).
+                                      # 50 m at 1.5 cm/px = 3,333 px, about 80 MB loaded
+      overlap_m: 25.0
+      check_tries: 200                # random windows of the quick pre-check on the coarse labelled area
+                                      # [design]; the final keep/drop is the simulator's own reset search
+                                      # (boatsim.maps.try_window: world.area_m, min_mapped_frac, window_tries)
+      check_seed: 0
+
+    qc:                               # S9: a map is flagged when a check fails
+      min_frames_per_session: 100
+      max_align_shift_m: 5.0
+      min_coral_share: 0.01           # coral share of the labelled area; lower is suspicious
+
+    boat_frames:                      # plan section 13: realism set and paired views
+      per_condition: 50               # frames per condition (clear/turbid x sand/reef)
+      width_px: 960                   # stored size
+      jpeg_quality: 90
+      pairs:
+        footprint_search_m: [0.5, 4.0]
+        steps: 36
+        heading_search_deg: 20.0
+
+  # The synthetic map generator was removed on 22 Dec 2026 (Lara): the simulator makes its own
+  # placeholder maps (env.yaml maps.procedural), so its values live in one place.
+
+  folder:
+    # Your own maps in <processed_dir>/folder/<map_name>/ (rgb.png + meta.yaml with m_per_px).
+    splits: {train: [], eval: []}
+    value:
+      method: uniform

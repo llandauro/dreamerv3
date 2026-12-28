@@ -35,6 +35,7 @@ defaults:
     minecraft: {size: [64, 64], break_speed: 100.0, logs: False, length: 36000}
     dmc: {size: [64, 64], repeat: 1, proprio: True, image: True, camera: -1}
     loconav: {size: [64, 64], repeat: 1, camera: -1}
+    boat: {use_seed: True, use_logdir: True, env_config: boatsim/configs/env.yaml, data_config: '', splits: ''}
 
   replay:
     size: 5e6
@@ -194,6 +195,19 @@ loconav:
   task: loconav_ant_maze_m
   env.loconav.repeat: 1
   run.train_ratio: 256
+
+boat:
+  # DreamerV3 training settings for BoatSim (boatsim/docs/boat_env_plan.md §6).
+  # Simulator settings are in boatsim/configs/env.yaml, not here.
+  task: boat_survey
+  logdir: /var/tmp/landauro/logdir/boat/{timestamp}   # local disk: the NFS home is shared and nearly full
+  run: {steps: 1e6, envs: 8, train_ratio: 256, eval_envs: 4}
+
+lowmem:
+  # Optional, add after boat: --configs boat size12m lowmem. Caps the replay buffer for machines with
+  # little RAM. [measured 23 Dec 2026] ~36 KB/step (two 64x64x3 images + the agent's latent state):
+  # 4e5 steps ~15 GB of this machine's 32 GB. Without it a 1e6-step run keeps every step (~36 GB).
+  replay.size: 4e5
 
 multicpu:
   batch_size: 12

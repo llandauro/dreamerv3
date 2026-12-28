@@ -1,0 +1,41 @@
+# Which processed maps are used for training and which for evaluation, per experiment.
+#
+# You choose this; the data pipeline does not. The pipeline (data.yaml, process.sites: all) builds
+# maps for every eligible drone flight once. This file only picks among them, so changing an
+# experiment needs no reprocessing. See docs/data_sites.md for what each site holds.
+#
+# Entries are folder patterns under env.yaml maps.folder.root (= processed/seatizen):
+#   REU-ST-LEU                 every map of that drone site
+#   REU-ST-LEU/20231208_*      only that site's flights of 8 Dec 2023
+#   SYC-ALDABRA-*              every Aldabra drone site
+# Site codes are the drone session's place code (the folder names the pipeline writes).
+#
+# Each eval set is scored and logged separately (env plan §12.2 L), never averaged together.
+# Read by the simulator (boatsim/splits.py) when env.yaml maps.source is folder. Pick another
+# experiment with --splits <name> (tools) or --env.boat.splits <name> (DreamerV3).
+
+active: reunion_baseline              # experiment used when no --splits name is given
+
+check_overlap: true                   # refuse to start if a train map and an eval map overlap on the
+                                      # ground (UTM outlines in meta.yaml), so no reef is in both [design]
+
+experiments:
+
+  reunion_baseline:                   # decided by Lara 22 Dec 2026 (data plan §3)
+    train: [REU-ST-LEU, REU-ST-LEU-PORT]
+    eval:
+      trou_deau: [REU-TROU-DEAU]
+      hermitage: [REU-HERMITAGE]
+
+  reunion_more_train:                 # example: add the small Reunion sites to training
+    train: [REU-ST-LEU, REU-ST-LEU-PORT, REU-TESSIER, REU-LA-SALINE, REU-ETANG-SALE]
+    eval:
+      trou_deau: [REU-TROU-DEAU]
+      hermitage: [REU-HERMITAGE]
+
+  cross_ocean:                        # example: train in Reunion, test on another atoll (Aldabra, Seychelles)
+    train: [REU-ST-LEU, REU-ST-LEU-PORT, REU-TESSIER, REU-LA-SALINE, REU-ETANG-SALE]
+    eval:
+      trou_deau: [REU-TROU-DEAU]
+      hermitage: [REU-HERMITAGE]
+      aldabra: [SYC-ALDABRA-*]
